@@ -1455,13 +1455,31 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
                 }
             }
 
-            // Embed thumbnail
+            // Embed thumbnails are often the poster image for video embeds (YouTube, etc.).
+            // Route them through the same bounded preview cache as regular image attachments.
             if let Some(thumb_url) = embed["thumbnail"]["url"].as_str() {
                 if !thumb_url.is_empty() {
+                    let proxy_thumb = embed["thumbnail"]["proxy_url"].as_str().unwrap_or(thumb_url);
+                    let width = embed["thumbnail"]["width"].as_i64().unwrap_or(0) as i32;
+                    let height = embed["thumbnail"]["height"].as_i64().unwrap_or(0) as i32;
                     links.push(LinkData {
                         label: "Ver Miniatura do Embed".to_string(),
                         url: thumb_url.to_string(),
                     });
+                    if !attachments_list.iter().any(|attachment| attachment.url == thumb_url) {
+                        attachments_list.push(MessageAttachmentData {
+                            id: format!("embed_thumb_{}", attachments_list.len()),
+                            filename: "embed_thumbnail.png".to_string(),
+                            url: thumb_url.to_string(),
+                            proxy_url: proxy_thumb.to_string(),
+                            size_bytes: 0,
+                            size_str: String::new(),
+                            width,
+                            height,
+                            content_type: "image/png".to_string(),
+                            is_image: true,
+                        });
+                    }
                     if ep.is_empty() && embed.get("title").is_none() && embed.get("description").is_none() && embed.get("image").is_none() {
                         ep.push(format!("🖼️ [Miniatura: {}]", thumb_url));
                     }
@@ -1976,6 +1994,12 @@ mod tests {
                         "url": "https://cdn.discordapp.com/game-banner.png",
                         "width": 1920,
                         "height": 1080
+                    },
+                    "thumbnail": {
+                        "url": "https://cdn.discordapp.com/game-poster.jpg",
+                        "proxy_url": "https://media.discordapp.net/game-poster.jpg",
+                        "width": 640,
+                        "height": 360
                     }
                 }
             ]
@@ -1985,6 +2009,7 @@ mod tests {
         assert!(content.contains("15s"));
         assert!(!links.iter().any(|l| l.label.contains("15s")));
         assert!(attachments.iter().any(|a| a.is_image && a.url.contains("game-banner.png")));
+        assert!(attachments.iter().any(|a| a.is_image && a.url.contains("game-poster.jpg") && a.width == 640 && a.height == 360));
     }
 
 
