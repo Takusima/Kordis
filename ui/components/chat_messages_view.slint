@@ -97,6 +97,7 @@ export struct MessageReaction {
     emoji_name: string,
     emoji_id: string,
     emoji_img: image,
+    has_emoji_image: bool,
     count: int,
     me: bool,
 }
@@ -1378,13 +1379,13 @@ export component ChatMessagesView inherits Rectangle {
                                 padding-right: 7px;
                                 spacing: 5px;
                                 alignment: center;
-                                if reaction.emoji-img.width > 0 : Image {
+                                if reaction.has-emoji-image : Image {
                                     source: reaction.emoji-img;
                                     width: 16px;
                                     height: 16px;
                                     image-fit: contain;
                                 }
-                                if reaction.emoji-img.width == 0 : Text {
+                                if !reaction.has-emoji-image : Text {
                                     text: reaction.emoji_name;
                                     font-size: TypeScale.small;
                                     vertical-alignment: center;

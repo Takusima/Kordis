@@ -1038,10 +1038,12 @@ pub fn map_message_reactions(
         } else {
             slint::Image::default()
         };
+        let has_emoji_image = emoji_img.size().width > 0;
         MessageReaction {
             emoji_name: reaction.emoji_name.clone().into(),
             emoji_id: reaction.emoji_id.clone().into(),
             emoji_img,
+            has_emoji_image,
             count: reaction.count,
             me: reaction.me,
         }
