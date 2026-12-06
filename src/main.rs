@@ -636,6 +636,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let app_weak_dl = app_weak.clone();
+    let app_weak_image = app_weak.clone();
+    app.on_open_image_viewer(move |att_id: SharedString, filename: SharedString, url: SharedString, preview: slint::Image| {
+        if let Some(ui) = app_weak_image.upgrade() {
+            ui.set_image_viewer_attachment_id(att_id.clone());
+            ui.set_image_viewer_filename(filename.clone());
+            ui.set_image_viewer_url(url.clone());
+            ui.set_image_viewer_image(preview);
+            ui.set_image_viewer_open(true);
+        }
+        attachment_cache::get_attachment_cache().fetch_full_in_memory_async(
+            att_id.as_str(),
+            url.as_str(),
+            app_weak_image.clone(),
+        );
+    });
+    let app_weak_image_close = app_weak.clone();
+    app.on_close_image_viewer(move || {
+        if let Some(ui) = app_weak_image_close.upgrade() {
+            ui.set_image_viewer_open(false);
+            ui.set_image_viewer_attachment_id("".into());
+            ui.set_image_viewer_image(slint::Image::default());
+        }
+    });
     app.on_seek_audio(move |url: SharedString, f: f32| audio::clip_player::seek(url.as_str(), f as f64));
 
     // Big video view and full screen.

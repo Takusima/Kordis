@@ -32,6 +32,11 @@ fn downloads_in_flight() -> &'static Mutex<HashSet<String>> {
     IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+fn previews_in_flight() -> &'static Mutex<HashSet<String>> {
+    static IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
 /// One UI refresh per batch of finished downloads. Rebuilding the whole chat model
 /// for every single image made image-heavy channels stutter and jump to the top.
 fn queue_attachment_update(att_id: &str, app_weak: slint::Weak<crate::AppWindow>) {
@@ -64,8 +69,10 @@ fn flush_attachment_updates(app_weak: slint::Weak<crate::AppWindow>) {
         return;
     };
     let cache = get_attachment_cache();
-    let keep_bottom = ui.get_chat_is_at_bottom()
-        || crate::ui::helpers::chat_painted_within(std::time::Duration::from_secs(6));
+    let keep_bottom = ui.get_chat_is_at_bottom();
+    let previous_scroll_y = ui.get_chat_scroll_y();
+    let viewer_open = ui.get_image_viewer_open();
+    let viewer_attachment_id = ui.get_image_viewer_attachment_id().to_string();
     let current: Vec<crate::ChatMessage> = ui.get_messages().iter().collect();
     let mut updated = Vec::with_capacity(current.len());
     let mut any_changed = false;
@@ -78,6 +85,9 @@ fn flush_attachment_updates(app_weak: slint::Weak<crate::AppWindow>) {
             if ids.contains(attachment.id.as_str()) {
                 if let Some(image) = cache.get_full_for_ui(&attachment.id, &attachment.filename) {
                     let size = image.size();
+                    if viewer_open && viewer_attachment_id == attachment.id.as_str() {
+                        ui.set_image_viewer_image(image.clone());
+                    }
                     attachment.full_img = image;
                     attachment.is_downloaded = true;
                     attachment.is_loading = false;
@@ -89,6 +99,9 @@ fn flush_attachment_updates(app_weak: slint::Weak<crate::AppWindow>) {
                     }
                     changed = true;
                 } else if let Some(preview) = cache.get_preview(&attachment.id) {
+                    if viewer_open && viewer_attachment_id == attachment.id.as_str() {
+                        ui.set_image_viewer_image(preview.clone());
+                    }
                     attachment.preview_img = preview;
                     changed = true;
                 }
@@ -105,10 +118,23 @@ fn flush_attachment_updates(app_weak: slint::Weak<crate::AppWindow>) {
     if any_changed {
         ui.set_messages(slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(updated))));
         if keep_bottom {
-            // While pictures are still arriving, every batch resets the scroll of the
-            // rebuilt model; keep the chat pinned instead of jumping to the top.
-            crate::ui::helpers::mark_chat_painted();
-            crate::ui::helpers::request_chat_scroll_to_bottom(app_weak);
+            let weak = app_weak.clone();
+            slint::Timer::single_shot(std::time::Duration::from_millis(80), move || {
+                if let Some(ui) = weak.upgrade() {
+                    // Do not steal the scroll position if the user moved while the
+                    // attachment update was being laid out.
+                    if ui.get_chat_is_at_bottom() {
+                        ui.invoke_scroll_chat_to_bottom();
+                    }
+                }
+            });
+        } else {
+            let weak = app_weak.clone();
+            slint::Timer::single_shot(std::time::Duration::from_millis(40), move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_chat_scroll_y(previous_scroll_y);
+                }
+            });
         }
     }
 }
@@ -295,48 +321,104 @@ impl AttachmentCache {
             guard.clear();
         }
     }
-    /// Fetch ultra-low-res thumbnail in background (~500 bytes) for pixel-art placeholder
+    /// Fetch a bounded inline thumbnail in the background. The original file is not
+    /// written to disk; full resolution is fetched only when the viewer is opened.
     pub fn fetch_preview_async(&self, att_id: &str, url: &str, app_weak: slint::Weak<crate::AppWindow>) {
         if att_id.is_empty() || url.is_empty() {
             return;
         }
 
-        if let Ok(guard) = self.preview_cache.lock() {
-            if guard.contains_key(att_id) {
-                return;
+        if self.preview_cache.lock().map(|cache| cache.contains_key(att_id)).unwrap_or(true) {
+            return;
+        }
+        match previews_in_flight().lock() {
+            Ok(mut in_flight) => {
+                if !in_flight.insert(att_id.to_string()) {
+                    return;
+                }
             }
+            Err(_) => return,
         }
 
         let cache_arc = get_attachment_cache();
         let id_str = att_id.to_string();
         let thumb_url = if url.contains('?') {
-            format!("{}&width=32&height=32", url)
+            format!("{}&width=480&height=480", url)
         } else {
-            format!("{}?width=32&height=32", url)
+            format!("{}?width=480&height=480", url)
         };
 
         tokio::spawn(async move {
             let builder = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(4));
-            let client = crate::utils::apply_proxy_to_builder(builder).build();
-
-            if let Ok(client) = client {
+                .timeout(std::time::Duration::from_secs(8));
+            if let Ok(client) = crate::utils::apply_proxy_to_builder(builder).build() {
                 if let Ok(resp) = client.get(&thumb_url).send().await {
                     if resp.status().is_success() {
                         if let Ok(bytes) = resp.bytes().await {
-                            if let Some(dec) = decode_bytes_to_minecraft_pixel_art(&bytes) {
-                                if let Ok(mut guard) = cache_arc.preview_cache.lock() {
+                            if bytes.len() <= 4 * 1024 * 1024 {
+                                if let Some(dec) = decode_bytes_to_preview(&bytes) {
+                                    if let Ok(mut guard) = cache_arc.preview_cache.lock() {
+                                        if guard.len() >= 30 {
+                                            guard.clear();
+                                        }
+                                        guard.insert(id_str.clone(), dec);
+                                    }
+                                    queue_attachment_update(&id_str, app_weak.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Ok(mut in_flight) = previews_in_flight().lock() {
+                in_flight.remove(&id_str);
+            }
+        });
+    }
+
+    /// Fetch the original image into the bounded in-memory cache for the viewer.
+    /// Unlike the explicit attachment download action, this does not create a temp file.
+    pub fn fetch_full_in_memory_async(&self, att_id: &str, url: &str, app_weak: slint::Weak<crate::AppWindow>) {
+        if att_id.is_empty() || url.is_empty() {
+            return;
+        }
+        if self.full_cache.lock().map(|cache| cache.contains_key(att_id)).unwrap_or(true) {
+            return;
+        }
+        match downloads_in_flight().lock() {
+            Ok(mut in_flight) => {
+                if !in_flight.insert(att_id.to_string()) {
+                    return;
+                }
+            }
+            Err(_) => return,
+        }
+
+        let cache_arc = get_attachment_cache();
+        let id_str = att_id.to_string();
+        let url_str = url.to_string();
+        tokio::spawn(async move {
+            let builder = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(30));
+            if let Ok(client) = crate::utils::apply_proxy_to_builder(builder).build() {
+                if let Ok(resp) = client.get(&url_str).send().await {
+                    if resp.status().is_success() {
+                        if let Ok(bytes) = resp.bytes().await {
+                            if let Some(dec) = decode_bytes_to_rgba(&bytes) {
+                                if let Ok(mut guard) = cache_arc.full_cache.lock() {
                                     if guard.len() >= 30 {
                                         guard.clear();
                                     }
                                     guard.insert(id_str.clone(), dec);
                                 }
-
                                 queue_attachment_update(&id_str, app_weak.clone());
                             }
                         }
                     }
                 }
+            }
+            if let Ok(mut in_flight) = downloads_in_flight().lock() {
+                in_flight.remove(&id_str);
             }
         });
     }
@@ -421,25 +503,19 @@ fn decode_bytes_to_rgba(bytes: &[u8]) -> Option<DecodedImage> {
     }
 }
 
-fn decode_bytes_to_minecraft_pixel_art(bytes: &[u8]) -> Option<DecodedImage> {
-    if let Ok(dyn_img) = image::load_from_memory(bytes) {
-        // Downscale to chunky retro grid (28 x 16 blocks)
-        let block_w = 28;
-        let block_h = 16;
-        let small = dyn_img.resize_exact(block_w, block_h, image::imageops::FilterType::Nearest);
-        
-        // Upscale using Nearest Neighbor (4x -> 112 x 64) for sharp retro pixel art with minimal RAM footprint
-        let pixel_scale = 4;
-        let chunky = small.resize_exact(block_w * pixel_scale, block_h * pixel_scale, image::imageops::FilterType::Nearest);
-        
-        let rgba = chunky.to_rgba8();
-        let (width, height) = rgba.dimensions();
-        Some(DecodedImage {
-            width,
-            height,
-            rgba: rgba.into_raw(),
-        })
-    } else {
-        None
+fn decode_bytes_to_preview(bytes: &[u8]) -> Option<DecodedImage> {
+    let dyn_img = image::load_from_memory(bytes).ok()?;
+    let (width, height) = (dyn_img.width(), dyn_img.height());
+    if width == 0 || height == 0 || width > 8192 || height > 8192
+        || (width as u64 * height as u64) > 25_000_000
+    {
+        return None;
     }
+    let fitted = dyn_img.thumbnail(480, 480).to_rgba8();
+    let (width, height) = fitted.dimensions();
+    Some(DecodedImage {
+        width,
+        height,
+        rgba: fitted.into_raw(),
+    })
 }
