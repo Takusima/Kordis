@@ -2757,10 +2757,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app_weak_avatar_reset = app_weak.clone();
     app.on_reset_local_avatar(move || {
-        let saved_path = video_settings::get_local_avatar_path();
         video_settings::set_local_avatar_path(String::new());
-        if !saved_path.is_empty() {
-            let _ = std::fs::remove_file(saved_path);
+        if let Ok(mut local_avatar_path) = std::env::current_dir() {
+            local_avatar_path.push(".litecord_avatar.png");
+            let _ = std::fs::remove_file(local_avatar_path);
         }
         if let Some(ui) = app_weak_avatar_reset.upgrade() {
             let remote_url = ui.get_user_avatar_url().to_string();

@@ -102,7 +102,12 @@ pub fn load_local_avatar(path: &str) -> Option<slint::Image> {
     if path.is_empty() {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let mut expected_path = std::env::current_dir().ok()?;
+    expected_path.push(".litecord_avatar.png");
+    if std::path::Path::new(path) != expected_path.as_path() {
+        return None;
+    }
+    let bytes = std::fs::read(expected_path).ok()?;
     let image = image::load_from_memory(&bytes).ok()?;
     let (width, height) = (image.width(), image.height());
     if width == 0 || height == 0 || width > 10000 || height > 10000
