@@ -78,6 +78,71 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 slint::include_modules!();
 
+fn apply_gateway_reaction_update(
+    ui: &AppWindow,
+    channel_id: &str,
+    message_id: &str,
+    emoji_name: &str,
+    emoji_id: &str,
+    added: bool,
+    user_is_self: bool,
+    count: Option<i32>,
+    remove_all: bool,
+    remove_emoji: bool,
+    app_weak: &slint::Weak<AppWindow>,
+) {
+    let messages = ui.get_messages();
+    let Some(model) = messages.as_any().downcast_ref::<slint::VecModel<ChatMessage>>() else {
+        return;
+    };
+    for index in 0..model.row_count() {
+        let Some(mut message) = model.row_data(index) else { continue };
+        if message.id != message_id {
+            continue;
+        }
+        let mut reactions: Vec<gateway::MessageReactionData> = message.reactions.iter().map(|reaction| {
+            gateway::MessageReactionData {
+                emoji_name: reaction.emoji_name.to_string(),
+                emoji_id: reaction.emoji_id.to_string(),
+                count: reaction.count,
+                me: reaction.me,
+            }
+        }).collect();
+
+        if remove_all {
+            reactions.clear();
+        } else if remove_emoji {
+            reactions.retain(|reaction| reaction.emoji_name != emoji_name || reaction.emoji_id != emoji_id);
+        } else if added {
+            if let Some(existing) = reactions.iter_mut().find(|reaction| reaction.emoji_name == emoji_name && reaction.emoji_id == emoji_id) {
+                existing.count = count.unwrap_or_else(|| existing.count.saturating_add(1)).max(0);
+                if user_is_self {
+                    existing.me = true;
+                }
+            } else {
+                reactions.push(gateway::MessageReactionData {
+                    emoji_name: emoji_name.to_string(),
+                    emoji_id: emoji_id.to_string(),
+                    count: count.unwrap_or(1).max(0),
+                    me: user_is_self,
+                });
+            }
+        } else if let Some(position) = reactions.iter().position(|reaction| reaction.emoji_name == emoji_name && reaction.emoji_id == emoji_id) {
+            reactions[position].count = count.unwrap_or_else(|| reactions[position].count.saturating_sub(1)).max(0);
+            if user_is_self {
+                reactions[position].me = false;
+            }
+            if reactions[position].count == 0 {
+                reactions.remove(position);
+            }
+        }
+
+        message.reactions = crate::ui::helpers::map_message_reactions(&reactions, channel_id, app_weak);
+        model.set_row_data(index, message);
+        break;
+    }
+}
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 4)]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     commit_heap_pages_on_demand();
@@ -724,7 +789,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = w.upgrade() else { return };
             let h = http.lock().unwrap().as_ref().cloned();
             let ch = chan.lock().unwrap().clone();
-            crate::ui::picker::pick(&ui, r, c, h, ch);
+            let reaction_target = ui.get_reaction_target_message_id().to_string();
+            if reaction_target.is_empty() {
+                crate::ui::picker::pick(&ui, r, c, h, ch);
+            } else {
+                crate::ui::picker::pick_as_reaction(&ui, r, c, h, ch, reaction_target);
+            }
         });
     }
 
@@ -736,6 +806,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.on_download_attachment(move |att_id: SharedString, filename: SharedString, url: SharedString| {
         let cache = attachment_cache::get_attachment_cache();
         cache.download_full_async(att_id.as_str(), filename.as_str(), url.as_str(), app_weak_dl.clone());
+    });
+
+    let http_reactions = Arc::clone(&http_client);
+    app.on_toggle_message_reaction(move |channel_id: SharedString, message_id: SharedString, emoji_name: SharedString, emoji_id: SharedString, currently_added: bool| {
+        let http = http_reactions.lock().unwrap().as_ref().cloned();
+        let Some(http) = http else { return };
+        let emoji = if emoji_id.is_empty() {
+            emoji_name.to_string()
+        } else {
+            format!("{}:{}", emoji_name, emoji_id)
+        };
+        tokio::spawn(async move {
+            if let Err(error) = http.react_to_message(channel_id.as_str(), message_id.as_str(), &emoji, !currently_added).await {
+                warn!("Failed to toggle message reaction: {}", error);
+            }
+        });
     });
 
     // Popout Stream Window Callbacks & Window Manager
@@ -3296,6 +3382,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         links: slint::ModelRc::from(links_model),
                                         buttons: map_message_buttons(&buttons, &ch_id_clone, &app_w_inner),
                                         attachments: map_message_attachments(&attachments, &app_w_inner),
+                                        reactions: crate::ui::helpers::map_message_reactions(
+                                            &crate::gateway::formatting::format_message_reactions(m),
+                                            &ch_id_clone,
+                                            &app_w_inner,
+                                        ),
                                         timestamp: "Anterior".into(),
                                         ..Default::default()
                                     };
@@ -5003,7 +5094,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     });
                 }
-                GatewayEvent::MessageCreated { id, channel_id, author, author_id, created_at, avatar_url, is_bot, content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments, is_self } => {
+                GatewayEvent::MessageCreated { id, channel_id, author, author_id, created_at, avatar_url, is_bot, content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments, reactions, is_self } => {
                     invalidate_message_cache(&channel_id);
                     // Deduplicação: ignora se esta mensagem já foi processada anteriormente
                     if !id.is_empty() && crate::ui::helpers::mark_msg_seen(&id) {
@@ -5107,6 +5198,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     links: slint::ModelRc::from(links_model),
                                     buttons: map_message_buttons(&buttons, &channel_id, &app_weak_inner),
                                     attachments: map_message_attachments(&attachments, &app_weak_inner),
+                                    reactions: crate::ui::helpers::map_message_reactions(&reactions, &channel_id, &app_weak_inner),
                                     timestamp: crate::utils::i18n_ui::ui_text().now_label.into(),
                                     ..Default::default()
                                 };
@@ -5141,7 +5233,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         });
                     }
                 }
-                GatewayEvent::MessageUpdated { id, channel_id, content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments } => {
+                GatewayEvent::MessageUpdated { id, channel_id, content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments, reactions } => {
                     invalidate_message_cache(&channel_id);
                     let current_active_ch = active_channel_inner.lock().unwrap().clone();
                     // Hidden: the open channel is refetched when the window comes back.
@@ -5185,6 +5277,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     msg.links = slint::ModelRc::from(links_model.clone());
                                     msg.buttons = map_message_buttons(&buttons, &channel_id, &app_weak_inner);
                                     msg.attachments = map_message_attachments(&attachments, &app_weak_inner);
+                                    if let Some(reactions) = &reactions {
+                                        msg.reactions = crate::ui::helpers::map_message_reactions(reactions, &channel_id, &app_weak_inner);
+                                    }
                                     found = true;
                                     break;
                                 }
@@ -5217,6 +5312,54 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             regroup_messages(&mut current_msgs);
                             let model = std::rc::Rc::new(slint::VecModel::from(current_msgs));
                             ui.set_messages(model.into());
+                        }
+                    });
+                }
+                GatewayEvent::ReactionAdded { message_id, channel_id, emoji_name, emoji_id, user_is_self, count } => {
+                    let active = active_channel_inner.lock().unwrap().clone();
+                    if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let app_w = app_weak_inner.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            apply_gateway_reaction_update(&ui, &channel_id, &message_id, &emoji_name, &emoji_id, true, user_is_self, count, false, false, &app_w);
+                        }
+                    });
+                }
+                GatewayEvent::ReactionRemoved { message_id, channel_id, emoji_name, emoji_id, user_is_self } => {
+                    let active = active_channel_inner.lock().unwrap().clone();
+                    if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let app_w = app_weak_inner.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            apply_gateway_reaction_update(&ui, &channel_id, &message_id, &emoji_name, &emoji_id, false, user_is_self, None, false, false, &app_w);
+                        }
+                    });
+                }
+                GatewayEvent::ReactionsRemovedAll { message_id, channel_id } => {
+                    let active = active_channel_inner.lock().unwrap().clone();
+                    if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let app_w = app_weak_inner.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            apply_gateway_reaction_update(&ui, &channel_id, &message_id, "", "", false, false, None, true, false, &app_w);
+                        }
+                    });
+                }
+                GatewayEvent::ReactionRemovedEmoji { message_id, channel_id, emoji_name, emoji_id } => {
+                    let active = active_channel_inner.lock().unwrap().clone();
+                    if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let app_w = app_weak_inner.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            apply_gateway_reaction_update(&ui, &channel_id, &message_id, &emoji_name, &emoji_id, false, false, None, false, true, &app_w);
                         }
                     });
                 }
