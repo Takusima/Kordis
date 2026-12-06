@@ -1,7 +1,7 @@
 import { Tr } from "components/tr.slint";
 export { Tr }
 import { Button, VerticalBox, HorizontalBox, LineEdit, ScrollView, ListView, TextEdit, CheckBox, Slider } from "std-widgets.slint";
-import { AppTheme, ChatTypography, ThemeMode , TypeScale } from "theme.slint";
+import { AppTheme, AccentPreset, ChatTypography, ThemeMode , TypeScale } from "theme.slint";
 import "../assets/fonts/Inter-Variable.ttf";
 
 import { IconButton } from "components/icon_button.slint";
@@ -127,6 +127,21 @@ export component AppWindow inherits Window {
     in-out property <bool> use-light-theme: false;
     changed use-light-theme => {
         AppTheme.mode = use-light-theme ? ThemeMode.light : ThemeMode.dark;
+    }
+    in-out property <string> selected_accent_color: "blue";
+    in-out property <[SettingOptionItem]> accent_color_options: [
+        { id: "blue", name: "Blue", desc: "", is_selected: true },
+        { id: "purple", name: "Purple", desc: "", is_selected: false },
+        { id: "green", name: "Green", desc: "", is_selected: false },
+        { id: "pink", name: "Pink", desc: "", is_selected: false },
+        { id: "orange", name: "Orange", desc: "", is_selected: false }
+    ];
+    changed selected_accent_color => {
+        AppTheme.accent-preset = selected_accent_color == "purple" ? AccentPreset.purple
+            : selected_accent_color == "green" ? AccentPreset.green
+            : selected_accent_color == "pink" ? AccentPreset.pink
+            : selected_accent_color == "orange" ? AccentPreset.orange
+            : AccentPreset.blue;
     }
 
     // Callbacks to Rust backend
@@ -455,6 +470,7 @@ export component AppWindow inherits Window {
     callback run_network_diagnostics();
     callback copy_network_diagnostics();
     callback toggle_theme();
+    callback select_accent_color(string);
     callback select_noise_suppression(string);
     callback toggle_echo_cancellation();
     callback toggle_automatic_gain_control();
@@ -3635,6 +3651,8 @@ export component AppWindow inherits Window {
         gpu_selection_available: root.gpu_selection_available;
         stream_capture_status: root.stream_capture_status;
         use-light-theme: root.use-light-theme;
+        accent_color_options: root.accent_color_options;
+        selected_accent_color: root.selected_accent_color;
         video_capture_options: root.video_capture_options;
         audio_loopback_options: root.audio_loopback_options;
         enable_self_preview_notice: root.enable_self_preview_notice;
@@ -3674,6 +3692,7 @@ export component AppWindow inherits Window {
         reset_keybind(arg0) => { root.reset_keybind(arg0); }
         select_video_encoder(arg0) => { root.select_video_encoder(arg0); }
         toggle_theme => { root.toggle_theme(); }
+        select_accent_color(arg0) => { root.select_accent_color(arg0); }
         select_video_capture_backend(arg0) => { root.select_video_capture_backend(arg0); }
         select_audio_loopback_backend(arg0) => { root.select_audio_loopback_backend(arg0); }
         toggle_enable_self_preview_notice => { root.toggle_enable_self_preview_notice(); }

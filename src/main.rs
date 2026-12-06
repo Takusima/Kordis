@@ -285,6 +285,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let keybind_mgr = Arc::new(keybinds::KeybindManager::new(initial_keybinds));
     sound_effects::init_sound_effects();
     populate_video_interface_settings(&app);
+    app.set_selected_accent_color(video_settings::get_accent_color().into());
     populate_voice_processing_settings(&app);
     populate_network_proxy_settings(&app);
 
@@ -2737,6 +2738,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let use_light_theme = video_settings::toggle_use_light_theme();
         if let Some(ui) = app_weak_theme.upgrade() {
             ui.set_use_light_theme(use_light_theme);
+        }
+    });
+
+    let app_weak_accent = app_weak.clone();
+    app.on_select_accent_color(move |accent: SharedString| {
+        let selected = accent.to_string();
+        video_settings::set_accent_color(selected.clone());
+        if let Some(ui) = app_weak_accent.upgrade() {
+            ui.set_selected_accent_color(selected.into());
         }
     });
 
