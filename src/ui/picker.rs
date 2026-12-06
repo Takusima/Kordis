@@ -452,7 +452,7 @@ pub fn pick_as_reaction(
     }
     let emoji = item.key.strip_prefix("c_")
         .map(|id| format!("{}:{}", item.name, id))
-        .unwrap_or_else(|| item.insert.clone());
+        .unwrap_or_else(|| item.insert.to_string());
     if let Some(http) = http {
         if !channel_id.is_empty() && !message_id.is_empty() {
             tokio::spawn(async move {
