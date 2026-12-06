@@ -12,7 +12,7 @@ export { PickerItem, PickerRow, PickerCat }
 import { ChannelSidebar, ChannelItem } from "components/channel_sidebar.slint";
 import { SettingsView, LanguageItem, SettingOptionItem, AudioDeviceItem } from "components/settings_view.slint";
 import { OnboardingView, OnboardingPromptItem, OnboardingOptionItem } from "components/onboarding_view.slint";
-import { ChatMessagesView, LinkItem, MessageBlock, MessageLine, MessageAttachment, MessageButton, ChatMessage } from "components/chat_messages_view.slint";
+import { ChatMessagesView, LinkItem, MessageBlock, MessageLine, MessageAttachment, MessageButton, MessageReaction, ChatMessage } from "components/chat_messages_view.slint";
 
 struct CommandSuggestion {
     name: string,
@@ -175,6 +175,8 @@ export component AppWindow inherits Window {
     callback download_attachment(string /* att_id */, string /* filename */, string /* url */);
     callback open_image_viewer(string /* att_id */, string /* filename */, string /* url */, image /* preview */);
     callback close_image_viewer();
+    callback toggle_message_reaction(string /* channel_id */, string /* message_id */, string /* emoji_name */, string /* emoji_id */, bool /* currently_added */);
+    in-out property <string> reaction_target_message_id: "";
     in-out property <bool> image_viewer_open: false;
     in-out property <image> image_viewer_image;
     in-out property <string> image_viewer_attachment_id: "";
@@ -2841,6 +2843,15 @@ export component AppWindow inherits Window {
                         download_attachment(id, fn, url) => { root.download_attachment(id, fn, url); }
                         open_image_viewer(id, fn, url, preview) => {
                             root.open_image_viewer(id, fn, url, preview);
+                        }
+                        toggle_message_reaction(id, name, emoji_id, me) => {
+                            root.toggle_message_reaction(root.active_channel_id, id, name, emoji_id, me);
+                        }
+                        add_message_reaction(id) => {
+                            root.reaction_target_message_id = id;
+                            if (!root.picker_open || root.picker_tab != 0) {
+                                root.picker_toggle(0);
+                            }
                         }
                         play_audio(url) => { root.play_audio(url); }
                         seek_audio(url, f) => { root.seek_audio(url, f); }
