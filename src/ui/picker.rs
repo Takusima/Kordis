@@ -136,6 +136,7 @@ pub fn toggle(ui: &AppWindow, tab: i32, http: Option<DiscordHttpClient>, guild_i
 
 /// Closes the panel and lets go of its images.
 pub fn close(ui: &AppWindow) {
+    ui.set_reaction_target_message_id("".into());
     ui.set_picker_open(false);
     ui.set_picker_rows(ModelRc::default());
     ui.set_picker_cats(ModelRc::default());
@@ -428,6 +429,44 @@ pub fn pick(ui: &AppWindow, row: i32, col: i32, http: Option<DiscordHttpClient>,
     recents.retain(|(k, _, _)| k.as_str() != item.key.as_str());
     recents.insert(0, (item.key.to_string(), item.name.to_string(), item.insert.to_string()));
     recents.truncate(MAX_RECENTS);
+}
+
+/// Uses the currently selected emoji to react to a message instead of editing the composer.
+pub fn pick_as_reaction(
+    ui: &AppWindow,
+    row: i32,
+    col: i32,
+    http: Option<DiscordHttpClient>,
+    channel_id: String,
+    message_id: String,
+) {
+    let item = VIEW.with(|v| {
+        let v = v.borrow();
+        let r = v.rows.as_ref()?.row_data(row.max(0) as usize)?;
+        Some((r.sticker, r.items.row_data(col.max(0) as usize)?))
+    });
+    let Some((sticker, item)) = item else { return };
+    if sticker {
+        close(ui);
+        return;
+    }
+    let emoji = item.key.strip_prefix("c_")
+        .map(|id| format!("{}:{}", item.name, id))
+        .unwrap_or_else(|| item.insert.clone());
+    if let Some(http) = http {
+        if !channel_id.is_empty() && !message_id.is_empty() {
+            tokio::spawn(async move {
+                if let Err(error) = http.react_to_message(&channel_id, &message_id, &emoji, true).await {
+                    log::warn!("Failed to add message reaction: {}", error);
+                }
+            });
+        }
+    }
+    let mut recents = lock(&RECENTS);
+    recents.retain(|(key, _, _)| key.as_str() != item.key.as_str());
+    recents.insert(0, (item.key.to_string(), item.name.to_string(), item.insert.to_string()));
+    recents.truncate(MAX_RECENTS);
+    close(ui);
 }
 
 #[cfg(test)]
