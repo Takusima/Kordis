@@ -93,6 +93,14 @@ export struct MessageButton {
     is_disabled: bool,
 }
 
+export struct MessageReaction {
+    emoji_name: string,
+    emoji_id: string,
+    emoji_img: image,
+    count: int,
+    me: bool,
+}
+
 export struct ChatMessage {
     id: string,
     author: string,
@@ -120,6 +128,7 @@ export struct ChatMessage {
     links: [LinkItem],
     buttons: [MessageButton],
     attachments: [MessageAttachment],
+    reactions: [MessageReaction],
     invites: [InviteCard],
 }
 
@@ -134,6 +143,8 @@ export component ChatMessagesView inherits Rectangle {
     callback open_link(string);
     callback download_attachment(string, string, string);
     callback open_image_viewer(string, string, string, image);
+    callback toggle_message_reaction(string, string, string, bool);
+    callback add_message_reaction(string);
     // Plays or stops an audio attachment inside the app (by its URL).
     callback play_audio(string);
     in property <image> playing_video_frame;
@@ -1346,6 +1357,67 @@ export component ChatMessagesView inherits Rectangle {
                                     mouse-cursor: pointer;
                                     clicked => { revealed = true; }
                                 }
+                            }
+                        }
+                    }
+
+                    // Reaction chips follow the existing compact message-card visual language.
+                    if msg.reactions.length > 0 || !is-collapsed : HorizontalLayout {
+                        spacing: 4px;
+                        padding-top: 4px;
+                        padding-bottom: 2px;
+                        alignment: start;
+                        for reaction in msg.reactions : Rectangle {
+                            height: 26px;
+                            border-radius: 8px;
+                            background: reaction.me ? AppTheme.accent-subtle : (reaction_ta.has-hover ? AppTheme.interactive-hover : AppTheme.surface-input);
+                            border-width: reaction.me ? 1px : 0px;
+                            border-color: reaction.me ? AppTheme.accent-border-muted : transparent;
+                            HorizontalLayout {
+                                padding-left: 7px;
+                                padding-right: 7px;
+                                spacing: 5px;
+                                alignment: center;
+                                if reaction.emoji-img.width > 0 : Image {
+                                    source: reaction.emoji-img;
+                                    width: 16px;
+                                    height: 16px;
+                                    image-fit: contain;
+                                }
+                                if reaction.emoji-img.width == 0 : Text {
+                                    text: reaction.emoji_name;
+                                    font-size: TypeScale.small;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: reaction.count;
+                                    color: reaction.me ? AppTheme.accent-soft : AppTheme.text-secondary;
+                                    font-size: TypeScale.caption;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            reaction_ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.toggle_message_reaction(msg.id, reaction.emoji_name, reaction.emoji_id, reaction.me);
+                                }
+                            }
+                        }
+                        Rectangle {
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 8px;
+                            background: add_reaction_ta.has-hover ? AppTheme.interactive-hover : AppTheme.surface-input;
+                            Text {
+                                text: "+";
+                                color: AppTheme.text-secondary;
+                                font-size: TypeScale.body;
+                                font-weight: 600;
+                            }
+                            add_reaction_ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.add_message_reaction(msg.id); }
                             }
                         }
                     }
