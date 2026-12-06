@@ -2750,6 +2750,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    let app_weak_avatar = app_weak.clone();
+    app.on_pick_local_avatar(move || {
+        crate::ui::uploads::pick_local_avatar(app_weak_avatar.clone());
+    });
+
     // Voice Processing Settings Callbacks
     let app_weak_ns = app_weak.clone();
     app.on_select_noise_suppression(move |id: SharedString| {
@@ -3899,6 +3904,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                     let app_w = app_weak_inner.clone();
                     let display_tag_clone = display_tag.clone();
+                    let local_avatar_path = video_settings::get_local_avatar_path();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = app_w.upgrade() {
                             ui.set_is_logged_in(true);
@@ -3907,11 +3913,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             ui.set_user_handle(handle_val.into());
                             ui.set_user_avatar_initials(initials_val.into());
                             ui.set_user_avatar_url(avatar_url.clone().into());
-                            if !avatar_url.is_empty() {
-                                let img = avatar_cache::get_avatar_cache().image_for(&avatar_url);
-                                if img.size().width > 0 {
+                            if let Some(img) = crate::ui::uploads::load_local_avatar(&local_avatar_path) {
                                 ui.set_user_avatar_img(img);
                                 ui.set_user_avatar_has_image(true);
+                            } else if !avatar_url.is_empty() {
+                                let img = avatar_cache::get_avatar_cache().image_for(&avatar_url);
+                                if img.size().width > 0 {
+                                    ui.set_user_avatar_img(img);
+                                    ui.set_user_avatar_has_image(true);
                                 }
                             }
                             ui.set_connection_status("Conectado com sucesso!".into());

@@ -102,6 +102,7 @@ export component SettingsView inherits Rectangle {
     callback select_video_encoder(string);
     callback toggle_theme();
     callback select_accent_color(string);
+    callback pick_local_avatar();
     callback select_video_capture_backend(string);
     callback select_audio_loopback_backend(string);
     callback toggle_enable_self_preview_notice();
@@ -531,6 +532,14 @@ export component SettingsView inherits Rectangle {
                                         options: root.accent_color_options;
                                         selected-id: root.selected_accent_color;
                                         picked(id) => { root.select_accent_color(id); }
+                                    }
+                                }
+                                SettingsRow {
+                                    title: "Local avatar";
+                                    desc: "Only changes how your profile appears in this Litecord installation.";
+                                    SettingsButton {
+                                        text: "Choose image";
+                                        clicked => { root.pick_local_avatar(); }
                                     }
                                 }
                                 SettingsSwitchRow {

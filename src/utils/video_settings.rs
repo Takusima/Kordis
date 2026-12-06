@@ -20,6 +20,8 @@ pub struct VideoSettings {
     pub use_light_theme: bool,            // default false
     #[serde(default = "default_accent_color")]
     pub accent_color: String,
+    #[serde(default)]
+    pub local_avatar_path: String,
     /// Draw the UI with the GPU (OpenGL) instead of the CPU software renderer. Off by
     /// default: idle in the tray the software renderer costs almost nothing and does not
     /// keep a GPU context (and its driver threads) next to the game.
@@ -95,6 +97,7 @@ impl Default for VideoSettings {
             show_member_list: false,
             use_light_theme: false,
             accent_color: default_accent_color(),
+            local_avatar_path: String::new(),
             use_gpu_renderer: false,
             channel_sidebar_width: default_channel_sidebar_width(),
             noise_suppression: "none".to_string(),
@@ -338,6 +341,18 @@ pub fn set_accent_color(value: String) {
     let mut store = get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner());
     if store.accent_color != value {
         store.accent_color = value;
+        persist(store);
+    }
+}
+
+pub fn get_local_avatar_path() -> String {
+    get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner()).local_avatar_path.clone()
+}
+
+pub fn set_local_avatar_path(path: String) {
+    let mut store = get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner());
+    if store.local_avatar_path != path {
+        store.local_avatar_path = path;
         persist(store);
     }
 }
