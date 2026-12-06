@@ -6,7 +6,7 @@ use log::{info, warn};
 
 use crate::{
     AppWindow, ChannelItem, MessageLine, MessageBlock, MessageButton, MessageAttachment,
-    CommandSuggestion, SettingOptionItem, LanguageItem,
+    MessageReaction, CommandSuggestion, SettingOptionItem, LanguageItem,
 };
 use crate::http::DiscordHttpClient;
 use crate::gateway::{self, ChannelData};
@@ -1019,6 +1019,34 @@ pub fn map_message_attachments(
         }
     }).collect();
     slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(slint_atts)))
+}
+
+pub fn map_message_reactions(
+    reactions: &[gateway::MessageReactionData],
+    channel_id: &str,
+    app_weak: &slint::Weak<AppWindow>,
+) -> slint::ModelRc<MessageReaction> {
+    let emoji_mgr = emoji_cache::get_emoji_cache();
+    let slint_reactions: Vec<MessageReaction> = reactions.iter().map(|reaction| {
+        let emoji_img = if !reaction.emoji_id.is_empty() {
+            if let Some(img) = emoji_mgr.get(&reaction.emoji_id) {
+                img
+            } else {
+                emoji_mgr.fetch_priority_async(&reaction.emoji_id, channel_id, app_weak.clone());
+                slint::Image::default()
+            }
+        } else {
+            slint::Image::default()
+        };
+        MessageReaction {
+            emoji_name: reaction.emoji_name.clone().into(),
+            emoji_id: reaction.emoji_id.clone().into(),
+            emoji_img,
+            count: reaction.count,
+            me: reaction.me,
+        }
+    }).collect();
+    slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(slint_reactions)))
 }
 
 pub fn map_message_buttons(
