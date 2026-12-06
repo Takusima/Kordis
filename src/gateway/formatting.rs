@@ -1127,6 +1127,24 @@ pub fn extract_commands_from_text(text: &str, commands: &mut Vec<String>) {
     }
 }
 
+/// Extract reaction counts and the current user's own-reaction flag from a Discord message.
+pub fn format_message_reactions(m: &Value) -> Vec<MessageReactionData> {
+    m["reactions"].as_array().into_iter().flatten().filter_map(|reaction| {
+        let emoji = &reaction["emoji"];
+        let emoji_name = emoji["name"].as_str()?.to_string();
+        let count = reaction["count"].as_i64().unwrap_or(0).clamp(0, i32::MAX as i64) as i32;
+        if count == 0 {
+            return None;
+        }
+        Some(MessageReactionData {
+            emoji_name,
+            emoji_id: emoji["id"].as_str().unwrap_or("").to_string(),
+            count,
+            me: reaction["me"].as_bool().unwrap_or(false),
+        })
+    }).collect()
+}
+
 pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<MessageLineData>, String, Vec<MessageLineData>, String, String, String, String, String, String, Vec<LinkData>, Vec<MessageButtonData>, Vec<MessageAttachmentData>) {
     let mut content_parts: Vec<String> = Vec::new();
     let mut commands: Vec<String> = Vec::new();
