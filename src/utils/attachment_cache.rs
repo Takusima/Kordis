@@ -32,6 +32,11 @@ fn downloads_in_flight() -> &'static Mutex<HashSet<String>> {
     IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+fn memory_fetches_in_flight() -> &'static Mutex<HashSet<String>> {
+    static IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
 fn previews_in_flight() -> &'static Mutex<HashSet<String>> {
     static IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
@@ -385,7 +390,7 @@ impl AttachmentCache {
         if self.full_cache.lock().map(|cache| cache.contains_key(att_id)).unwrap_or(true) {
             return;
         }
-        match downloads_in_flight().lock() {
+        match memory_fetches_in_flight().lock() {
             Ok(mut in_flight) => {
                 if !in_flight.insert(att_id.to_string()) {
                     return;
@@ -417,7 +422,7 @@ impl AttachmentCache {
                     }
                 }
             }
-            if let Ok(mut in_flight) = downloads_in_flight().lock() {
+            if let Ok(mut in_flight) = memory_fetches_in_flight().lock() {
                 in_flight.remove(&id_str);
             }
         });
