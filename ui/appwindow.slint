@@ -472,6 +472,7 @@ export component AppWindow inherits Window {
     callback toggle_theme();
     callback select_accent_color(string);
     callback pick_local_avatar();
+    callback reset_local_avatar();
     callback select_noise_suppression(string);
     callback toggle_echo_cancellation();
     callback toggle_automatic_gain_control();
@@ -3695,6 +3696,7 @@ export component AppWindow inherits Window {
         toggle_theme => { root.toggle_theme(); }
         select_accent_color(arg0) => { root.select_accent_color(arg0); }
         pick_local_avatar => { root.pick_local_avatar(); }
+        reset_local_avatar => { root.reset_local_avatar(); }
         select_video_capture_backend(arg0) => { root.select_video_capture_backend(arg0); }
         select_audio_loopback_backend(arg0) => { root.select_audio_loopback_backend(arg0); }
         toggle_enable_self_preview_notice => { root.toggle_enable_self_preview_notice(); }

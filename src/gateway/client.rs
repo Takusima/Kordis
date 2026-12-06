@@ -146,9 +146,9 @@ fn close_ends_session(code: u16) -> bool {
     matches!(code, 4004 | 4007 | 4009 | 4010 | 4011 | 4012 | 4013 | 4014)
 }
 
-/// Dispatch events this client acts on. The others (presences, typing, reactions, member
-/// updates...: most of what a big account receives) are dropped after reading their
-/// header, without building a JSON tree for their payload.
+/// Dispatch events this client acts on. Unused event families (presences, typing,
+/// member updates...) are dropped after reading their header, without building a JSON
+/// tree for their payload.
 const HANDLED_EVENTS: &[&str] = &[
     "READY",
     "READY_SUPPLEMENTAL",

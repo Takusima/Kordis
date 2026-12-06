@@ -103,6 +103,7 @@ export component SettingsView inherits Rectangle {
     callback toggle_theme();
     callback select_accent_color(string);
     callback pick_local_avatar();
+    callback reset_local_avatar();
     callback select_video_capture_backend(string);
     callback select_audio_loopback_backend(string);
     callback toggle_enable_self_preview_notice();
@@ -537,9 +538,17 @@ export component SettingsView inherits Rectangle {
                                 SettingsRow {
                                     title: "Local avatar";
                                     desc: "Only changes how your profile appears in this Litecord installation.";
-                                    SettingsButton {
-                                        text: "Choose image";
-                                        clicked => { root.pick_local_avatar(); }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        SettingsButton {
+                                            text: "Choose image";
+                                            primary: true;
+                                            clicked => { root.pick_local_avatar(); }
+                                        }
+                                        SettingsButton {
+                                            text: "Reset";
+                                            clicked => { root.reset_local_avatar(); }
+                                        }
                                     }
                                 }
                                 SettingsSwitchRow {

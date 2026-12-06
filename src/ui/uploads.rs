@@ -49,9 +49,9 @@ pub fn pick_local_avatar(app_weak: slint::Weak<crate::AppWindow>) {
             return;
         };
         let Ok(bytes) = std::fs::read(&path) else { return };
-        let Ok(image) = image::load_from_memory(&bytes) else { return };
-        let width = image.width();
-        let height = image.height();
+        let Ok(decoded) = image::load_from_memory(&bytes) else { return };
+        let width = decoded.width();
+        let height = decoded.height();
         if width == 0 || height == 0 || width > 10000 || height > 10000
             || width as u64 * height as u64 > 40_000_000
         {
@@ -59,7 +59,7 @@ pub fn pick_local_avatar(app_weak: slint::Weak<crate::AppWindow>) {
             return;
         }
 
-        let fitted = image.thumbnail(256, 256).to_rgba8();
+        let fitted = decoded.thumbnail(256, 256).to_rgba8();
         let (width, height) = fitted.dimensions();
         let mut destination = match std::env::current_dir() {
             Ok(dir) => dir,

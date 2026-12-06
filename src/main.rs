@@ -2755,6 +2755,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         crate::ui::uploads::pick_local_avatar(app_weak_avatar.clone());
     });
 
+    let app_weak_avatar_reset = app_weak.clone();
+    app.on_reset_local_avatar(move || {
+        let saved_path = video_settings::get_local_avatar_path();
+        video_settings::set_local_avatar_path(String::new());
+        if !saved_path.is_empty() {
+            let _ = std::fs::remove_file(saved_path);
+        }
+        if let Some(ui) = app_weak_avatar_reset.upgrade() {
+            let remote_url = ui.get_user_avatar_url().to_string();
+            if !remote_url.is_empty() {
+                let image = avatar_cache::get_avatar_cache().image_for(&remote_url);
+                if image.size().width > 0 {
+                    ui.set_user_avatar_img(image);
+                    ui.set_user_avatar_has_image(true);
+                    return;
+                }
+            }
+            ui.set_user_avatar_img(slint::Image::default());
+            ui.set_user_avatar_has_image(false);
+        }
+    });
+
     // Voice Processing Settings Callbacks
     let app_weak_ns = app_weak.clone();
     app.on_select_noise_suppression(move |id: SharedString| {
