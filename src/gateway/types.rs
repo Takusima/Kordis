@@ -40,6 +40,14 @@ pub struct MessageButtonData {
 }
 
 #[derive(Clone, Default, Debug)]
+pub struct MessageReactionData {
+    pub emoji_name: String,
+    pub emoji_id: String,
+    pub count: i32,
+    pub me: bool,
+}
+
+#[derive(Clone, Default, Debug)]
 #[allow(dead_code)]
 pub struct MessageAttachmentData {
     pub id: String,
@@ -102,6 +110,7 @@ pub enum GatewayEvent {
         links: Vec<LinkData>,
         buttons: Vec<MessageButtonData>,
         attachments: Vec<MessageAttachmentData>,
+        reactions: Vec<MessageReactionData>,
         is_self: bool,
     },
     MessageUpdated {
@@ -121,10 +130,36 @@ pub enum GatewayEvent {
         links: Vec<LinkData>,
         buttons: Vec<MessageButtonData>,
         attachments: Vec<MessageAttachmentData>,
+        reactions: Option<Vec<MessageReactionData>>,
     },
     MessageDeleted {
         id: String,
         channel_id: String,
+    },
+    ReactionAdded {
+        message_id: String,
+        channel_id: String,
+        emoji_name: String,
+        emoji_id: String,
+        user_is_self: bool,
+        count: Option<i32>,
+    },
+    ReactionRemoved {
+        message_id: String,
+        channel_id: String,
+        emoji_name: String,
+        emoji_id: String,
+        user_is_self: bool,
+    },
+    ReactionsRemovedAll {
+        message_id: String,
+        channel_id: String,
+    },
+    ReactionRemovedEmoji {
+        message_id: String,
+        channel_id: String,
+        emoji_name: String,
+        emoji_id: String,
     },
     GuildLoaded {
         guild: GuildData,
