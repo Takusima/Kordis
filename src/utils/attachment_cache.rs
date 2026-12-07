@@ -179,7 +179,7 @@ fn flush_attachment_updates(app_weak: slint::Weak<crate::AppWindow>) {
         }
     }
 
-    if any_changed && keep_bottom {
+    if any_changed && keep_bottom && !viewer_open {
         let weak = app_weak.clone();
         slint::Timer::single_shot(std::time::Duration::from_millis(80), move || {
             if let Some(ui) = weak.upgrade() {

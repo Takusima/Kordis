@@ -14,7 +14,7 @@ pub struct VideoSettings {
     #[serde(default = "default_true")]
     pub show_hardware_monitor: bool,      // default true
     /// Thin column of server members on the right of the chat.
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub show_member_list: bool,
     #[serde(default)]
     pub use_light_theme: bool,            // default false
@@ -94,7 +94,7 @@ impl Default for VideoSettings {
             audio_loopback_backend: "auto".to_string(),
             enable_self_preview_notice: true,
             show_hardware_monitor: true,
-            show_member_list: false,
+            show_member_list: true,
             use_light_theme: false,
             accent_color: default_accent_color(),
             local_avatar_path: String::new(),

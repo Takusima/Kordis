@@ -325,6 +325,10 @@ export component AppWindow inherits Window {
         root.scroll_to_bottom_trigger += 1;
     }
 
+    public function preserve_chat_scroll_on_prepend() {
+        chat_view.preserve_scroll_on_prepend();
+    }
+
     changed is_voice_focused => {
         if (!root.is_voice_focused) {
             root.scroll_chat_to_bottom();
@@ -5750,6 +5754,9 @@ export component AppWindow inherits Window {
     }
     // Image viewer follows the same modal surfaces, spacing and typography as Litecord.
     if root.image_viewer_open : Rectangle {
+        y: 32px;
+        width: 100%;
+        height: parent.height - 32px;
         background: AppTheme.backdrop-strong;
         TouchArea {
             clicked => { root.close_image_viewer(); }
@@ -5765,6 +5772,8 @@ export component AppWindow inherits Window {
             }
         }
         Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
             width: Math.min(1120px, parent.width - 32px);
             height: Math.min(780px, parent.height - 32px);
             background: AppTheme.surface-media;

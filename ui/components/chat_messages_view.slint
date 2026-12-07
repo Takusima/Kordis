@@ -140,6 +140,9 @@ export component ChatMessagesView inherits Rectangle {
     in-out property <string> tr_replying_to: "Replying to ";
     in-out property <length> scroll_y: 0px;
     in-out property <int> scroll_trigger: 0;
+    property <length> prepend_previous_content_height: 0px;
+    property <length> prepend_previous_scroll_y: 0px;
+    property <bool> preserve_scroll_after_prepend: false;
     callback load_older_messages();
     callback open_link(string);
     callback download_attachment(string, string, string);
@@ -172,10 +175,35 @@ export component ChatMessagesView inherits Rectangle {
     }
 
     public function is_at_bottom() -> bool {
-        (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
+        msg_scroll.viewport-height <= msg_scroll.visible-height + 1px
+            || (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
     }
 
-    out property <bool> at_bottom: (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
+    out property <length> content_height: msg_scroll.viewport-height;
+    changed content_height => {
+        if (root.preserve_scroll_after_prepend) {
+            let added_height = max(0px, root.content_height - root.prepend_previous_content_height);
+            root.scroll_y = root.prepend_previous_scroll_y - added_height;
+            root.preserve_scroll_after_prepend = false;
+        }
+    }
+
+    public function preserve_scroll_on_prepend() {
+        root.prepend_previous_content_height = msg_scroll.viewport-height;
+        root.prepend_previous_scroll_y = root.scroll_y;
+        root.preserve_scroll_after_prepend = true;
+    }
+
+    out property <bool> at_bottom: msg_scroll.viewport-height <= msg_scroll.visible-height + 1px
+        || (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
+
+    changed scroll_y => {
+        if (root.has_more_older_messages && !root.is_loading_older_messages
+            && root.scroll_y >= -12px
+            && msg_scroll.viewport-height > msg_scroll.visible-height + 1px) {
+            root.load_older_messages();
+        }
+    }
 
     changed at_bottom => {
         root.bottom_state_changed(at_bottom);
@@ -1466,4 +1494,29 @@ export component ChatMessagesView inherits Rectangle {
             }
         }
     }
+    if !root.at_bottom : Rectangle {
+        x: root.width - 132px;
+        y: root.height - 46px;
+        width: 120px;
+        height: 32px;
+        border-radius: 16px;
+        background: AppTheme.surface-sidebar;
+        border-width: 1px;
+        border-color: AppTheme.border-subtle;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000055;
+        Text {
+            text: "↓ К последним";
+            color: AppTheme.text-primary;
+            font-size: TypeScale.caption;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.scroll_to_bottom(); }
+        }
+    }
+
 }

@@ -3362,6 +3362,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         if let Some(http) = http_opt {
             if let Some(ui) = app_w.upgrade() {
+                if ui.get_is_loading_older_messages() {
+                    return;
+                }
                 // History browsing has its own cap, so "load older" cannot grow
                 // the scene forever; live appends trim back and re-enable it.
                 if ui.get_messages().row_count() >= crate::ui::message_grouping::MAX_CHAT_ROWS_WITH_HISTORY {
@@ -3439,6 +3442,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 crate::ui::invite_cards::hydrate(&mut combined, &app_w_inner);
                                 let window_is_full = combined.len() >= crate::ui::message_grouping::MAX_CHAT_ROWS_WITH_HISTORY;
                                 let model = std::rc::Rc::new(slint::VecModel::from(combined));
+                                ui.invoke_preserve_chat_scroll_on_prepend();
                                 ui.set_messages(model.into());
                                 if window_is_full {
                                     ui.set_has_more_older_messages(false);
@@ -5211,6 +5215,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = app_weak_inner.upgrade() {
+                                let was_at_bottom = ui.get_chat_is_at_bottom();
                                 let mut current_msgs: Vec<ChatMessage> = ui.get_messages().iter().collect();
 
                                 let slint_cmds: Vec<slint::SharedString> = commands.into_iter().map(|c| c.into()).collect();
@@ -5259,7 +5264,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     model.push(appended);
                                     // Bounded while the reader is at the bottom; the rows that
                                     // leave are above the viewport and "load older" brings them back.
-                                    if ui.get_chat_is_at_bottom()
+                                    if was_at_bottom
                                         && crate::ui::message_grouping::trim_chat_window_and_rebase(model, &channel_id)
                                     {
                                         ui.set_has_more_older_messages(true);
@@ -5269,7 +5274,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     ui.set_messages(std::rc::Rc::new(slint::VecModel::from(current_msgs)).into());
                                 }
 
-                                request_chat_scroll_to_bottom(app_weak_inner.clone());
+                                if was_at_bottom {
+                                    request_chat_scroll_to_bottom(app_weak_inner.clone());
+                                }
                             }
                         });
                     }

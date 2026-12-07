@@ -698,14 +698,17 @@ pub fn register_user_avatar(user_id: u64, hash: &str) {
     }
 }
 
-/// Discord CDN thumbnail URL for a known user, or an empty string.
+/// Discord CDN thumbnail for a user's custom avatar or the account's default avatar.
 pub fn get_user_avatar_url(user_id: u64) -> String {
-    USER_AVATARS
+    if let Some(hash) = USER_AVATARS
         .get()
         .and_then(|store| store.lock().ok())
         .and_then(|map| map.get(&user_id).cloned())
-        .map(|hash| format!("https://cdn.discordapp.com/avatars/{user_id}/{hash}.webp?size=64"))
-        .unwrap_or_default()
+    {
+        return format!("https://cdn.discordapp.com/avatars/{user_id}/{hash}.webp?size=64");
+    }
+    let default_index = (user_id >> 22) % 6;
+    format!("https://cdn.discordapp.com/embed/avatars/{default_index}.png")
 }
 
 pub fn get_user_name(user_id: u64) -> String {
