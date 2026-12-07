@@ -2175,3 +2175,49 @@ mod spoiler_tests {
 }
 
 }
+
+#[cfg(test)]
+mod reaction_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn message_reactions_keep_unicode_custom_emoji_and_self_state() {
+        let message = json!({
+            "reactions": [
+                {
+                    "emoji": { "name": "👍", "id": null },
+                    "count": 2,
+                    "me": true
+                },
+                {
+                    "emoji": { "name": "wave", "id": "123456789" },
+                    "count": 3,
+                    "me": false
+                },
+                {
+                    "emoji": { "name": "unused", "id": null },
+                    "count": 0,
+                    "me": false
+                },
+                {
+                    "emoji": { "id": "missing-name" },
+                    "count": 1,
+                    "me": false
+                }
+            ]
+        });
+
+        let reactions = format_message_reactions(&message);
+
+        assert_eq!(reactions.len(), 2);
+        assert_eq!(reactions[0].emoji_name, "👍");
+        assert!(reactions[0].emoji_id.is_empty());
+        assert_eq!(reactions[0].count, 2);
+        assert!(reactions[0].me);
+        assert_eq!(reactions[1].emoji_name, "wave");
+        assert_eq!(reactions[1].emoji_id, "123456789");
+        assert_eq!(reactions[1].count, 3);
+        assert!(!reactions[1].me);
+    }
+}
