@@ -1309,7 +1309,8 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
 
     // 2. Embeds → go into embed_content & embed_lines
     if let Some(embeds) = m["embeds"].as_array() {
-        for embed in embeds {
+        let message_id = m["id"].as_str().unwrap_or("unknown");
+        for (embed_index, embed) in embeds.iter().enumerate() {
             let mut ep: Vec<String> = Vec::new();
 
             // Embed author
@@ -1468,7 +1469,7 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
                     });
                     if !attachments_list.iter().any(|attachment| attachment.url == thumb_url) {
                         attachments_list.push(MessageAttachmentData {
-                            id: format!("embed_thumb_{}", attachments_list.len()),
+                            id: format!("embed_thumb_{}_{}", message_id, embed_index),
                             filename: "embed_thumbnail.png".to_string(),
                             url: thumb_url.to_string(),
                             proxy_url: proxy_thumb.to_string(),
@@ -2012,6 +2013,35 @@ mod tests {
         assert!(attachments.iter().any(|a| a.is_image && a.url.contains("game-poster.jpg") && a.width == 640 && a.height == 360));
     }
 
+
+    #[test]
+    fn embed_thumbnail_ids_are_scoped_to_message_and_embed() {
+        let first = json!({
+            "id": "100",
+            "type": 0,
+            "embeds": [
+                { "thumbnail": { "url": "https://cdn.example/first.png" } },
+                { "thumbnail": { "url": "https://cdn.example/second.png" } }
+            ]
+        });
+        let second = json!({
+            "id": "200",
+            "type": 0,
+            "embeds": [
+                { "thumbnail": { "url": "https://cdn.example/third.png" } }
+            ]
+        });
+
+        let first_attachments = format_discord_message_parts(&first).13;
+        let second_attachments = format_discord_message_parts(&second).13;
+
+        assert_eq!(first_attachments.len(), 2);
+        assert_eq!(second_attachments.len(), 1);
+        assert_ne!(first_attachments[0].id, first_attachments[1].id);
+        assert_ne!(first_attachments[0].id, second_attachments[0].id);
+        assert!(first_attachments[0].id.starts_with("embed_thumb_100_"));
+        assert!(second_attachments[0].id.starts_with("embed_thumb_200_"));
+    }
 
     #[test]
     fn angle_bracket_links_become_clickable_links() {
