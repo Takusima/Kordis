@@ -188,15 +188,28 @@ export component AppWindow inherits Window {
     callback toggle_voice_focus();
     callback open_link(string /* url */);
     callback download_attachment(string /* att_id */, string /* filename */, string /* url */);
-    callback open_image_viewer(string /* att_id */, string /* filename */, string /* url */, image /* preview */);
+    callback open_image_viewer(string /* att_id */, string /* filename */, string /* url */, image /* preview */, string /* message_id */);
     callback close_image_viewer();
     callback toggle_message_reaction(string /* channel_id */, string /* message_id */, string /* emoji_name */, string /* emoji_id */, bool /* currently_added */);
+    callback open_user_profile(string /* user_id */);
+    in-out property <bool> profile_modal_open: false;
+    in-out property <bool> profile_loading: false;
+    in-out property <string> profile_user_id: "";
+    in-out property <string> profile_display_name: "";
+    in-out property <string> profile_username: "";
+    in-out property <string> profile_avatar_url: "";
+    in-out property <int> profile_avatar_slot: 0;
+    in-out property <string> profile_error: "";
     in-out property <string> reaction_target_message_id: "";
     in-out property <bool> image_viewer_open: false;
     in-out property <image> image_viewer_image;
     in-out property <string> image_viewer_attachment_id: "";
     in-out property <string> image_viewer_filename: "";
     in-out property <string> image_viewer_url: "";
+    in-out property <string> image_viewer_message_id: "";
+    in-out property <bool> image_viewer_context_open: false;
+    in-out property <length> image_viewer_context_x: 8px;
+    in-out property <length> image_viewer_context_y: 52px;
     callback play_audio(string /* url */);
     callback seek_audio(string /* url */, float /* 0..1 */);
     in-out property <image> playing_video_frame;
@@ -438,7 +451,7 @@ export component AppWindow inherits Window {
     in-out property <string> selected_audio_loopback_backend: "auto";
     in-out property <bool> enable_self_preview_notice: true;
     in-out property <bool> show_hardware_monitor: true;
-    in-out property <bool> show_member_list: false;
+    in-out property <bool> show_member_list: true;
     in-out property <[MemberItem]> member_rows: [];
     callback toggle_member_list();
     callback member_list_scrolled(int);
@@ -2322,6 +2335,10 @@ export component AppWindow inherits Window {
                                                          height: 100%;
                                                          image-fit: cover;
                                                      }
+                                                     TouchArea {
+                                                         mouse-cursor: pointer;
+                                                         clicked => { root.open_user_profile(p.user_id); }
+                                                     }
                                                  }
                                              }
 
@@ -2863,9 +2880,10 @@ export component AppWindow inherits Window {
                         load_older_messages => { root.load_older_messages(); }
                         open_link(url) => { root.open_link(url); }
                         download_attachment(id, fn, url) => { root.download_attachment(id, fn, url); }
-                        open_image_viewer(id, fn, url, preview) => {
-                            root.open_image_viewer(id, fn, url, preview);
+                        open_image_viewer(id, fn, url, preview, message_id) => {
+                            root.open_image_viewer(id, fn, url, preview, message_id);
                         }
+                        open_profile(user_id) => { root.open_user_profile(user_id); }
                         toggle_message_reaction(id, name, emoji_id, me) => {
                             root.toggle_message_reaction(root.active_channel_id, id, name, emoji_id, me);
                         }
@@ -3436,6 +3454,7 @@ export component AppWindow inherits Window {
                         avatar_pool: root.avatar_pool;
                         avatar_pool_urls: root.avatar_pool_urls;
                         scrolled(r) => { root.member_list_scrolled(r); }
+                        profile_requested(user_id) => { root.open_user_profile(user_id); }
                     }
                     }
         }
@@ -5773,24 +5792,45 @@ export component AppWindow inherits Window {
         }
         Rectangle {
             x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: (parent.height - 32px - self.height) / 2;
             width: Math.min(1120px, parent.width - 32px);
-            height: Math.min(780px, parent.height - 32px);
+            height: Math.min(780px, parent.height - 64px);
             background: AppTheme.surface-media;
             border-radius: 12px;
             border-width: 1px;
             border-color: AppTheme.border-subtle;
             clip: true;
-            TouchArea { }
             Image {
                 x: 14px;
-                y: 52px;
+                y: 44px;
                 width: parent.width - 28px;
-                height: parent.height - 64px;
+                height: parent.height - 58px;
                 source: root.image_viewer_image;
                 image-fit: contain;
             }
+            viewer_image_touch := TouchArea {
+                x: 14px;
+                y: 44px;
+                width: parent.width - 28px;
+                height: parent.height - 58px;
+                pointer-event(event) => {
+                    if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                        root.image_viewer_context_x = min(max(14px + self.mouse-x, 8px), max(8px, parent.width - 172px));
+                        root.image_viewer_context_y = min(max(44px + self.mouse-y, 48px), max(48px, parent.height - 44px));
+                        root.image_viewer_context_open = true;
+                        accept
+                    } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                        root.image_viewer_context_open = false;
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
             Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 100%;
                 height: 44px;
                 background: AppTheme.surface-sidebar;
                 HorizontalLayout {
@@ -5844,6 +5884,148 @@ export component AppWindow inherits Window {
                             clicked => { root.close_image_viewer(); }
                         }
                     }
+                }
+            }
+            if root.image_viewer_context_open : Rectangle {
+                x: root.image_viewer_context_x;
+                y: root.image_viewer_context_y;
+                width: 164px;
+                height: 38px;
+                border-radius: 7px;
+                background: AppTheme.surface-sidebar;
+                border-width: 1px;
+                border-color: AppTheme.border-subtle;
+                drop-shadow-blur: 8px;
+                drop-shadow-color: #00000066;
+                Text {
+                    text: "Добавить реакцию";
+                    color: AppTheme.text-primary;
+                    font-size: TypeScale.caption;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.reaction_target_message_id = root.image_viewer_message_id;
+                        root.image_viewer_context_open = false;
+                        if (!root.picker_open || root.picker_tab != 0) {
+                            root.picker_toggle(0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.profile_modal_open : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #00000099;
+        TouchArea {
+            clicked => { root.profile_modal_open = false; }
+        }
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(440px, parent.width - 32px);
+            height: 292px;
+            background: AppTheme.surface-sidebar;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: AppTheme.border-subtle;
+            clip: true;
+            TouchArea { }
+            VerticalLayout {
+                padding: 18px;
+                spacing: 14px;
+                HorizontalLayout {
+                    width: 100%;
+                    height: 26px;
+                    Text {
+                        text: "Профиль пользователя";
+                        color: AppTheme.text-primary;
+                        font-size: TypeScale.body;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Rectangle {
+                        width: 28px;
+                        height: 26px;
+                        border-radius: 5px;
+                        background: profile_close.has-hover ? AppTheme.interactive-hover : transparent;
+                        Text {
+                            text: "×";
+                            color: AppTheme.text-secondary;
+                            font-size: TypeScale.title;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        profile_close := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.profile_modal_open = false; }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Rectangle {
+                        width: 76px;
+                        height: 76px;
+                        border-radius: 38px;
+                        background: AppTheme.surface-elevated;
+                        clip: true;
+                        Text {
+                            text: "?";
+                            color: AppTheme.text-secondary;
+                            font-size: TypeScale.title;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        if root.profile_avatar_url != "" && root.avatar_pool.length > root.profile_avatar_slot && root.avatar_pool_urls[root.profile_avatar_slot] == root.profile_avatar_url : Image {
+                            source: root.avatar_pool[root.profile_avatar_slot];
+                            width: 100%;
+                            height: 100%;
+                            image-fit: cover;
+                        }
+                    }
+                    VerticalLayout {
+                        vertical-stretch: 1;
+                        alignment: center;
+                        spacing: 5px;
+                        Text {
+                            text: root.profile_display_name;
+                            color: AppTheme.text-primary;
+                            font-size: TypeScale.title;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.profile_username != "" ? "@" + root.profile_username : "";
+                            color: AppTheme.text-muted;
+                            font-size: TypeScale.small;
+                        }
+                    }
+                }
+                if root.profile_loading : Text {
+                    text: "Загрузка профиля…";
+                    color: AppTheme.text-muted;
+                    font-size: TypeScale.caption;
+                }
+                if root.profile_error != "" : Text {
+                    text: root.profile_error;
+                    color: AppTheme.danger;
+                    font-size: TypeScale.caption;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 1px; background: AppTheme.separator; }
+                Text {
+                    text: "ID: " + root.profile_user_id;
+                    color: AppTheme.text-muted;
+                    font-size: TypeScale.caption;
                 }
             }
         }

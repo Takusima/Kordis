@@ -703,11 +703,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app_weak_dl = app_weak.clone();
     let app_weak_image = app_weak.clone();
-    app.on_open_image_viewer(move |att_id: SharedString, filename: SharedString, url: SharedString, preview: slint::Image| {
+    app.on_open_image_viewer(move |att_id: SharedString, filename: SharedString, url: SharedString, preview: slint::Image, message_id: SharedString| {
         if let Some(ui) = app_weak_image.upgrade() {
             ui.set_image_viewer_attachment_id(att_id.clone());
             ui.set_image_viewer_filename(filename.clone());
             ui.set_image_viewer_url(url.clone());
+            ui.set_image_viewer_message_id(message_id);
+            ui.set_image_viewer_context_open(false);
             ui.set_image_viewer_image(preview);
             ui.set_image_viewer_open(true);
         }
@@ -721,10 +723,98 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.on_close_image_viewer(move || {
         if let Some(ui) = app_weak_image_close.upgrade() {
             ui.set_image_viewer_open(false);
+            ui.set_image_viewer_context_open(false);
+            ui.set_image_viewer_message_id("".into());
             ui.set_image_viewer_attachment_id("".into());
             ui.set_image_viewer_image(slint::Image::default());
         }
     });
+
+    let http_client_profile = Arc::clone(&http_client);
+    let app_weak_profile = app_weak.clone();
+    app.on_open_user_profile(move |requested_user_id: SharedString| {
+        let user_id = requested_user_id.to_string();
+        if user_id.is_empty() {
+            return;
+        }
+
+        if let Some(ui) = app_weak_profile.upgrade() {
+            ui.set_profile_modal_open(true);
+            ui.set_profile_loading(true);
+            ui.set_profile_user_id(user_id.clone().into());
+            ui.set_profile_display_name("Загрузка профиля…".into());
+            ui.set_profile_username("".into());
+            ui.set_profile_error("".into());
+
+            let initial_avatar = user_id.parse::<u64>()
+                .map(gateway::get_user_avatar_url)
+                .unwrap_or_default();
+            let slot = if initial_avatar.is_empty() {
+                0
+            } else {
+                avatar_cache::get_avatar_cache().slot_for(&initial_avatar)
+            };
+            ui.set_profile_avatar_url(initial_avatar.into());
+            ui.set_profile_avatar_slot(slot);
+        }
+
+        let http = http_client_profile.lock().unwrap().as_ref().cloned();
+        let Some(http) = http else {
+            if let Some(ui) = app_weak_profile.upgrade() {
+                ui.set_profile_loading(false);
+                ui.set_profile_error("HTTP-клиент недоступен".into());
+            }
+            return;
+        };
+
+        let weak = app_weak_profile.clone();
+        tokio::spawn(async move {
+            let result = http.get_user_profile(&user_id).await;
+            let response_user_id = user_id.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                if ui.get_profile_user_id().as_str() != response_user_id.as_str() {
+                    return;
+                }
+                ui.set_profile_loading(false);
+
+                match result {
+                    Ok(profile) => {
+                        let resolved_id = profile["id"].as_str().unwrap_or(&response_user_id).to_string();
+                        let username = profile["username"].as_str().unwrap_or("").to_string();
+                        let display_name = profile["global_name"]
+                            .as_str()
+                            .filter(|value| !value.is_empty())
+                            .unwrap_or(if username.is_empty() { resolved_id.as_str() } else { username.as_str() })
+                            .to_string();
+                        let avatar_hash = profile["avatar"].as_str().unwrap_or("");
+                        let avatar_url = resolved_id.parse::<u64>().map(|numeric_id| {
+                            if !avatar_hash.is_empty() {
+                                gateway::register_user_avatar(numeric_id, avatar_hash);
+                            }
+                            gateway::get_user_avatar_url(numeric_id)
+                        }).unwrap_or_default();
+                        let slot = if avatar_url.is_empty() {
+                            0
+                        } else {
+                            avatar_cache::get_avatar_cache().slot_for(&avatar_url)
+                        };
+
+                        ui.set_profile_user_id(resolved_id.into());
+                        ui.set_profile_display_name(display_name.into());
+                        ui.set_profile_username(username.into());
+                        ui.set_profile_avatar_url(avatar_url.into());
+                        ui.set_profile_avatar_slot(slot);
+                        ui.set_profile_error("".into());
+                    }
+                    Err(error) => {
+                        ui.set_profile_error(format!("Не удалось загрузить профиль: {}", error).into());
+                    }
+                }
+            });
+        });
+    });
+
     app.on_seek_audio(move |url: SharedString, f: f32| audio::clip_player::seek(url.as_str(), f as f64));
 
     // Big video view and full screen.

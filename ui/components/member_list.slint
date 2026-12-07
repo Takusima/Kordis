@@ -12,6 +12,7 @@ export struct MemberItem {
     name: string,
     tag: string,
     initials: string,
+    user_id: string,
     // "online", "idle", "dnd" or "offline".
     status: string,
     avatar_url: string,
@@ -23,6 +24,7 @@ export component MemberColumn inherits Rectangle {
     in property <[image]> avatar_pool;
     in property <[string]> avatar_pool_urls;
     callback scrolled(int);
+    callback profile_requested(string);
 
     // Row under the pointer: -1 none, -2 the empty part of the column.
     property <int> hovered: -1;
@@ -129,6 +131,14 @@ export component MemberColumn inherits Rectangle {
                             height: 100%;
                             source: root.avatar_pool[m.avatar_slot];
                             image-fit: cover;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if (m.user_id != "") {
+                                    root.profile_requested(m.user_id);
+                                }
+                            }
                         }
                     }
                     // Status dot (not for offline members).

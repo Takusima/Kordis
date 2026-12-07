@@ -1298,15 +1298,6 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
         content_parts.push(poll_str);
     }
 
-    // Sticker handling (m["sticker_items"])
-    if let Some(stickers) = m.get("sticker_items").and_then(|s| s.as_array()) {
-        for sticker in stickers {
-            if let Some(name) = sticker.get("name").and_then(|n| n.as_str()) {
-                content_parts.push(format!("🏷️ [Figurinha: {}]", name));
-            }
-        }
-    }
-
     // 2. Embeds → go into embed_content & embed_lines
     if let Some(embeds) = m["embeds"].as_array() {
         let message_id = m["id"].as_str().unwrap_or("unknown");
@@ -1547,13 +1538,17 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
                 || filename.ends_with(".webp") 
                 || filename.ends_with(".gif");
 
+            let is_video = content_type.starts_with("video/")
+                || [".mp4", ".m4v", ".mov"].iter().any(|extension| filename.to_ascii_lowercase().ends_with(extension));
+
             if is_voice {
                 let dur = duration_secs.map(|d| format!(" ({:.0}s)", d)).unwrap_or_default();
                 content_parts.push(format!("🎤 [{}{}]", crate::utils::i18n_ui::en_pt("Voice message", "Mensagem de Voz"), dur));
+            } else if is_video {
+                // The inline video card is the only representation; don't duplicate it
+                // with a plain-text "[Video: filename]" line above the card.
             } else if !is_image {
-                let label = if content_type.starts_with("video/") {
-                    crate::utils::i18n_ui::en_pt("Video", "Vídeo")
-                } else if content_type.starts_with("audio/") {
+                let label = if content_type.starts_with("audio/") {
                     crate::utils::i18n_ui::en_pt("Audio", "Áudio")
                 } else {
                     crate::utils::i18n_ui::ui_text().attachment_label
@@ -1587,11 +1582,58 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
         }
     }
 
-    // 4. Stickers → content
-    if let Some(stickers) = m["sticker_items"].as_array() {
-        for st in stickers {
-            let st_name = st["name"].as_str().unwrap_or("Sticker");
-            content_parts.push(format!("[Sticker: {}]", st_name));
+    // 4. Stickers → the same bounded image-preview path as image attachments.
+    // PNG/APNG stickers are served as PNG; GIF stickers use Discord's media proxy.
+    // Lottie stickers are JSON animations, which Slint's image renderer cannot display.
+    let message_id = m["id"].as_str().unwrap_or("unknown");
+    if let Some(stickers) = m.get("sticker_items").and_then(|v| v.as_array())
+        .or_else(|| m.get("stickers").and_then(|v| v.as_array()))
+    {
+        for (index, sticker) in stickers.iter().enumerate() {
+            let sticker_id = sticker["id"].as_str().unwrap_or("");
+            let sticker_name = sticker["name"].as_str().unwrap_or("Sticker");
+            let format_type = sticker["format_type"].as_u64().unwrap_or(1);
+
+            if sticker_id.is_empty() {
+                content_parts.push(format!("[Sticker: {}]", sticker_name));
+                continue;
+            }
+
+            let (url, filename, content_type) = match format_type {
+                1 | 2 => (
+                    format!("https://cdn.discordapp.com/stickers/{}.png", sticker_id),
+                    format!("sticker_{}.png", sticker_id),
+                    "image/png",
+                ),
+                4 => (
+                    format!("https://media.discordapp.net/stickers/{}.gif", sticker_id),
+                    format!("sticker_{}.gif", sticker_id),
+                    "image/gif",
+                ),
+                3 => {
+                    content_parts.push(format!("[Sticker: {} — Lottie is not supported]", sticker_name));
+                    continue;
+                }
+                _ => {
+                    content_parts.push(format!("[Sticker: {} — unsupported format]", sticker_name));
+                    continue;
+                }
+            };
+
+            if !attachments_list.iter().any(|attachment| attachment.url == url) {
+                attachments_list.push(MessageAttachmentData {
+                    id: format!("sticker_{}_{}", message_id, index),
+                    filename,
+                    url: url.clone(),
+                    proxy_url: url,
+                    size_bytes: 0,
+                    size_str: String::new(),
+                    width: 160,
+                    height: 160,
+                    content_type: content_type.to_string(),
+                    is_image: true,
+                });
+            }
         }
     }
 
@@ -2085,6 +2127,36 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].blocks.len(), 2);
     }
+
+#[cfg(test)]
+mod sticker_render_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn png_apng_and_gif_stickers_become_image_attachments() {
+        let source = json!({
+            "id": "900",
+            "type": 0,
+            "sticker_items": [
+                {"id": "11", "name": "wave", "format_type": 1},
+                {"id": "12", "name": "animated", "format_type": 2},
+                {"id": "13", "name": "gif", "format_type": 4},
+                {"id": "14", "name": "lottie", "format_type": 3}
+            ]
+        });
+        let (content, _, _, _, _, _, _, _, _, _, _, _, _, attachments) =
+            format_discord_message_parts(&source);
+
+        assert_eq!(attachments.len(), 3);
+        assert!(attachments[0].url.ends_with("/stickers/11.png"));
+        assert!(attachments[1].url.ends_with("/stickers/12.png"));
+        assert!(attachments[2].url.ends_with("/stickers/13.gif"));
+        assert!(attachments.iter().all(|attachment| attachment.is_image));
+        assert!(!content.contains("Figurinha:"));
+        assert!(content.contains("Lottie is not supported"));
+    }
+}
 
 #[cfg(test)]
 mod spoiler_tests {

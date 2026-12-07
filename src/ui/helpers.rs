@@ -1008,10 +1008,13 @@ pub fn map_message_attachments(
                 a.content_type.starts_with("audio/")
                     || [".ogg", ".opus", ".wav", ".mp3", ".m4a", ".flac", ".aac", ".mp4", ".m4v", ".mov"].iter().any(|e| f.ends_with(e))
             },
-            is_video: !a.is_image && {
-                let f = a.filename.to_ascii_lowercase();
-                [".mp4", ".m4v", ".mov"].iter().any(|e| f.ends_with(e))
-            },
+            is_video: !a.is_image && (
+                ["video/mp4", "video/quicktime", "video/x-m4v"].contains(&a.content_type.as_str())
+                    || {
+                        let f = a.filename.to_ascii_lowercase();
+                        [".mp4", ".m4v", ".mov"].iter().any(|e| f.ends_with(e))
+                    }
+            ),
             is_downloaded,
             is_loading: false,
             full_img,

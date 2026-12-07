@@ -302,6 +302,7 @@ fn push_ui(app_weak: &slint::Weak<crate::AppWindow>) {
                     header: header.into(),
                     known: !id.is_empty() || is_group,
                     initials: crate::ui::helpers::get_guild_initials(&name).into(),
+                    user_id: id.into(),
                     name: name.into(),
                     tag: tag.into(),
                     status: status.into(),
