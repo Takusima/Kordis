@@ -35,11 +35,94 @@ fn pending() -> std::sync::MutexGuard<'static, Vec<Pending>> {
 /// Opens the system file picker and adds the chosen files.
 pub fn pick(app_weak: slint::Weak<crate::AppWindow>) {
     let _ = std::thread::Builder::new().name("file-picker".into()).spawn(move || {
-        let picked = open_dialog();
+        let picked = open_dialog(en_pt("Attach files", "Anexar arquivos"));
         if !picked.is_empty() {
             add(picked, &app_weak);
         }
     });
+}
+
+/// Selects a picture used only by this Litecord installation.
+pub fn pick_local_avatar(app_weak: slint::Weak<crate::AppWindow>) {
+    let _ = std::thread::Builder::new().name("avatar-picker".into()).spawn(move || {
+        let Some(path) = open_dialog(en_pt("Choose a profile picture", "Escolher foto de perfil")).into_iter().next() else {
+            return;
+        };
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let Ok(decoded) = image::load_from_memory(&bytes) else { return };
+        let width = decoded.width();
+        let height = decoded.height();
+        if width == 0 || height == 0 || width > 10000 || height > 10000
+            || width as u64 * height as u64 > 40_000_000
+        {
+            log::warn!("Local avatar rejected: image dimensions are too large");
+            return;
+        }
+
+        let fitted = decoded.thumbnail(256, 256).to_rgba8();
+        let (width, height) = fitted.dimensions();
+        let mut destination = match std::env::current_dir() {
+            Ok(dir) => dir,
+            Err(error) => {
+                log::warn!("Could not locate Litecord settings directory: {}", error);
+                return;
+            }
+        };
+        destination.push(".litecord_avatar.png");
+        if let Err(error) = image::save_buffer(
+            &destination,
+            fitted.as_raw(),
+            width,
+            height,
+            image::ColorType::Rgba8,
+        ) {
+            log::warn!("Could not save local avatar: {}", error);
+            return;
+        }
+
+        let path = destination.to_string_lossy().into_owned();
+        crate::utils::video_settings::set_local_avatar_path(path);
+        let rgba = fitted.into_raw();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = app_weak.upgrade() {
+                let pixels = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                    &rgba,
+                    width,
+                    height,
+                );
+                ui.set_user_avatar_img(slint::Image::from_rgba8(pixels));
+                ui.set_user_avatar_has_image(true);
+            }
+        });
+    });
+}
+
+/// Loads the saved local avatar on the UI thread after authentication.
+pub fn load_local_avatar(path: &str) -> Option<slint::Image> {
+    if path.is_empty() {
+        return None;
+    }
+    let mut expected_path = std::env::current_dir().ok()?;
+    expected_path.push(".litecord_avatar.png");
+    if std::path::Path::new(path) != expected_path.as_path() {
+        return None;
+    }
+    let bytes = std::fs::read(expected_path).ok()?;
+    let image = image::load_from_memory(&bytes).ok()?;
+    let (width, height) = (image.width(), image.height());
+    if width == 0 || height == 0 || width > 10000 || height > 10000
+        || width as u64 * height as u64 > 40_000_000
+    {
+        return None;
+    }
+    let fitted = image.thumbnail(256, 256).to_rgba8();
+    let (width, height) = fitted.dimensions();
+    let pixels = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+        fitted.as_raw(),
+        width,
+        height,
+    );
+    Some(slint::Image::from_rgba8(pixels))
 }
 
 /// Adds files (from the picker or dropped on the window); folders are skipped.
@@ -198,7 +281,7 @@ pub fn failed_text(err: &str) -> String {
 }
 
 #[cfg(target_os = "windows")]
-fn open_dialog() -> Vec<PathBuf> {
+fn open_dialog(title_text: &str) -> Vec<PathBuf> {
     use windows_sys::Win32::UI::Controls::Dialogs::{
         GetOpenFileNameW, OFN_ALLOWMULTISELECT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST,
         OPENFILENAMEW,
@@ -206,7 +289,7 @@ fn open_dialog() -> Vec<PathBuf> {
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
     let mut buf = vec![0u16; 32 * 1024];
-    let title: Vec<u16> = en_pt("Attach files", "Anexar arquivos").encode_utf16().chain(Some(0)).collect();
+    let title: Vec<u16> = title_text.encode_utf16().chain(Some(0)).collect();
     let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     ofn.hwndOwner = unsafe { GetForegroundWindow() };
@@ -237,8 +320,7 @@ fn parse_multi_select(buf: &[u16]) -> Vec<PathBuf> {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn open_dialog() -> Vec<PathBuf> {
-    let title = en_pt("Attach files", "Anexar arquivos");
+fn open_dialog(title: &str) -> Vec<PathBuf> {
     // macOS: the system's own picker through AppleScript, one POSIX path per line.
     #[cfg(target_os = "macos")]
     let prompt = format!("set fs to choose file with prompt \"{}\" with multiple selections allowed", title);

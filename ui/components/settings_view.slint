@@ -59,6 +59,11 @@ export component SettingsView inherits Rectangle {
     in property <bool> gpu_selection_available;
     in property <string> stream_capture_status;
     in property <bool> use-light-theme;
+    in property <float> ui_scale;
+    in-out property <string> custom_accent_hex;
+    in property <string> custom_accent_status;
+    in property <[SettingOptionItem]> accent_color_options;
+    in property <string> selected_accent_color;
     in property <[SettingOptionItem]> video_capture_options;
     in property <[SettingOptionItem]> audio_loopback_options;
     in property <bool> enable_self_preview_notice;
@@ -99,6 +104,11 @@ export component SettingsView inherits Rectangle {
     callback reset_keybind(int);
     callback select_video_encoder(string);
     callback toggle_theme();
+    callback select_accent_color(string);
+    callback apply_custom_accent_color(string);
+    callback change_ui_scale(float);
+    callback pick_local_avatar();
+    callback reset_local_avatar();
     callback select_video_capture_backend(string);
     callback select_audio_loopback_backend(string);
     callback toggle_enable_self_preview_notice();
@@ -520,6 +530,82 @@ export component SettingsView inherits Rectangle {
                                     desc: Tr.light_theme_desc;
                                     checked: root.use-light-theme;
                                     toggled => { root.toggle_theme(); }
+                                }
+                                SettingsRow {
+                                    title: "Accent color";
+                                    desc: "Choose the highlight color used throughout Litecord.";
+                                    OptionSelect {
+                                        options: root.accent_color_options;
+                                        selected-id: root.selected_accent_color;
+                                        picked(id) => { root.select_accent_color(id); }
+                                    }
+                                }
+                                SettingsSection {
+                                    title: "Custom appearance";
+                                    SettingsRow {
+                                        title: "Custom accent color";
+                                        desc: "Enter a HEX color to replace the accent palette.";
+                                        VerticalLayout {
+                                            width: 240px;
+                                            SettingsInput {
+                                                label: "HEX color";
+                                                text <=> root.custom_accent_hex;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                SettingsButton {
+                                                    text: "Apply";
+                                                    primary: true;
+                                                    clicked => { root.apply_custom_accent_color(root.custom_accent_hex); }
+                                                }
+                                                SettingsButton {
+                                                    text: "Reset";
+                                                    clicked => { root.apply_custom_accent_color(""); }
+                                                }
+                                            }
+                                            if root.custom_accent_status != "" : Text {
+                                                text: root.custom_accent_status;
+                                                color: AppTheme.text-muted;
+                                                font-size: TypeScale.caption;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+                                    SettingsRow {
+                                        title: "Interface scale";
+                                        desc: "Adjust text and controls across the application.";
+                                        VerticalLayout {
+                                            width: 240px;
+                                            Slider {
+                                                minimum: 0.85;
+                                                maximum: 1.30;
+                                                step: 0.05;
+                                                value: root.ui_scale;
+                                                changed(value) => { root.change_ui_scale(value); }
+                                            }
+                                            Text {
+                                                text: Math.round(root.ui_scale * 100) + "%";
+                                                color: AppTheme.text-muted;
+                                                font-size: TypeScale.caption;
+                                            }
+                                        }
+                                    }
+                                }
+                                SettingsRow {
+                                    title: "Local avatar";
+                                    desc: "Only changes how your profile appears in this Litecord installation.";
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        SettingsButton {
+                                            text: "Choose image";
+                                            primary: true;
+                                            clicked => { root.pick_local_avatar(); }
+                                        }
+                                        SettingsButton {
+                                            text: "Reset";
+                                            clicked => { root.reset_local_avatar(); }
+                                        }
+                                    }
                                 }
                                 SettingsSwitchRow {
                                     title: Tr.perf_monitor;

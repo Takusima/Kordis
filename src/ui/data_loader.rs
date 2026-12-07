@@ -1121,6 +1121,11 @@ fn paint_channel_messages(
                         links: slint::ModelRc::from(links_model),
                         buttons: map_message_buttons(&buttons, &ch_id_for_emojis, &app_weak_load),
                         attachments: map_message_attachments(&attachments, &app_weak_load),
+                        reactions: crate::ui::helpers::map_message_reactions(
+                            &crate::gateway::formatting::format_message_reactions(m),
+                            &ch_id_for_emojis,
+                            &app_weak_load,
+                        ),
                         timestamp: crate::utils::i18n_ui::ui_text().now_label.into(),
                         ..Default::default()
                     };

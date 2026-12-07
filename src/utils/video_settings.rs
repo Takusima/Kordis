@@ -14,10 +14,18 @@ pub struct VideoSettings {
     #[serde(default = "default_true")]
     pub show_hardware_monitor: bool,      // default true
     /// Thin column of server members on the right of the chat.
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub show_member_list: bool,
     #[serde(default)]
     pub use_light_theme: bool,            // default false
+    #[serde(default = "default_accent_color")]
+    pub accent_color: String,
+    #[serde(default)]
+    pub custom_accent_hex: String,
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: f32,
+    #[serde(default)]
+    pub local_avatar_path: String,
     /// Draw the UI with the GPU (OpenGL) instead of the CPU software renderer. Off by
     /// default: idle in the tray the software renderer costs almost nothing and does not
     /// keep a GPU context (and its driver threads) next to the game.
@@ -78,6 +86,14 @@ fn default_noise_suppression() -> String {
     "none".to_string()
 }
 
+fn default_accent_color() -> String {
+    "blue".to_string()
+}
+
+fn default_ui_scale() -> f32 {
+    1.0
+}
+
 impl Default for VideoSettings {
     fn default() -> Self {
         Self {
@@ -86,8 +102,12 @@ impl Default for VideoSettings {
             audio_loopback_backend: "auto".to_string(),
             enable_self_preview_notice: true,
             show_hardware_monitor: true,
-            show_member_list: false,
+            show_member_list: true,
             use_light_theme: false,
+            accent_color: default_accent_color(),
+            custom_accent_hex: String::new(),
+            ui_scale: default_ui_scale(),
+            local_avatar_path: String::new(),
             use_gpu_renderer: false,
             channel_sidebar_width: default_channel_sidebar_width(),
             noise_suppression: "none".to_string(),
@@ -319,6 +339,85 @@ pub fn toggle_use_light_theme() -> bool {
     new_val
 }
 
+pub fn get_accent_color() -> String {
+    get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner()).accent_color.clone()
+}
+
+pub fn set_accent_color(value: String) {
+    let value = match value.as_str() {
+        "purple" | "green" | "pink" | "orange" => value,
+        _ => "blue".to_string(),
+    };
+    let mut store = get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner());
+    if store.accent_color != value {
+        store.accent_color = value;
+        persist(store);
+    }
+}
+
+pub fn get_custom_accent_hex() -> String {
+    get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner()).custom_accent_hex.clone()
+}
+
+/// Validates and normalizes a six-digit RGB color such as "#8B5CF6".
+pub fn normalize_accent_hex(value: &str) -> Option<String> {
+    let value = value.trim();
+    let hex = value.strip_prefix('#').unwrap_or(value);
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(format!("#{}", hex.to_ascii_uppercase()))
+}
+
+pub fn set_custom_accent_hex(value: String) -> Result<String, String> {
+    let normalized = if value.trim().is_empty() {
+        String::new()
+    } else {
+        normalize_accent_hex(&value).ok_or_else(|| "Enter a HEX color in #RRGGBB format.".to_string())?
+    };
+    let mut store = get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner());
+    if store.custom_accent_hex != normalized {
+        store.custom_accent_hex = normalized.clone();
+        persist(store);
+    }
+    Ok(normalized)
+}
+
+fn normalize_ui_scale(value: f32) -> Option<f32> {
+    if !value.is_finite() {
+        return None;
+    }
+    Some(((value.clamp(0.85, 1.30) * 20.0).round() / 20.0).clamp(0.85, 1.30))
+}
+
+pub fn get_ui_scale() -> f32 {
+    get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner()).ui_scale.clamp(0.85, 1.30)
+}
+
+pub fn set_ui_scale(value: f32) -> f32 {
+    let Some(value) = normalize_ui_scale(value) else {
+        return get_ui_scale();
+    };
+    let mut store = get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner());
+    if (store.ui_scale - value).abs() > f32::EPSILON {
+        store.ui_scale = value;
+        persist(store);
+    }
+    value
+}
+
+pub fn get_local_avatar_path() -> String {
+    get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner()).local_avatar_path.clone()
+}
+
+pub fn set_local_avatar_path(path: String) {
+    let mut store = get_video_settings_store().lock().unwrap_or_else(|e| e.into_inner());
+    if store.local_avatar_path != path {
+        store.local_avatar_path = path;
+        persist(store);
+    }
+}
+
 /// "advanced", "standard" or "none" ("krisp" from older settings reads as "advanced").
 pub fn get_noise_suppression() -> &'static str {
     ensure_audio_loaded();
@@ -361,3 +460,24 @@ pub fn toggle_automatic_gain_control() -> bool {
     new_val
 }
 
+#[cfg(test)]
+mod appearance_settings_tests {
+    use super::{normalize_accent_hex, normalize_ui_scale};
+
+    #[test]
+    fn custom_accent_hex_is_validated_and_normalized() {
+        assert_eq!(normalize_accent_hex("#8b5cf6").as_deref(), Some("#8B5CF6"));
+        assert_eq!(normalize_accent_hex("00ff80").as_deref(), Some("#00FF80"));
+        assert_eq!(normalize_accent_hex("#fff"), None);
+        assert_eq!(normalize_accent_hex("#gg0000"), None);
+        assert_eq!(normalize_accent_hex(""), None);
+    }
+
+    #[test]
+    fn ui_scale_values_are_clamped_and_rounded_to_steps() {
+        assert_eq!(normalize_ui_scale(0.1), Some(0.85));
+        assert_eq!(normalize_ui_scale(1.13), Some(1.15));
+        assert_eq!(normalize_ui_scale(2.0), Some(1.30));
+        assert_eq!(normalize_ui_scale(f32::NAN), None);
+    }
+}

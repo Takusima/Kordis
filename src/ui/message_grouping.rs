@@ -99,7 +99,13 @@ pub fn trim_chat_window(model: &slint::VecModel<ChatMessage>, max_rows: usize) -
     if row_count <= max_rows {
         return None;
     }
-    for _ in 0..(row_count - max_rows) {
+    let excess = row_count - max_rows;
+    let remove_count = if max_rows >= 5 {
+        (((excess + 4) / 5) * 5).min(row_count.saturating_sub(max_rows.saturating_sub(5)))
+    } else {
+        excess
+    };
+    for _ in 0..remove_count {
         model.remove(0);
     }
     let oldest_id = (0..model.row_count()).find_map(|index| {
@@ -292,6 +298,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn trimming_drops_oldest_messages_in_five_row_batches() {
+        let model = slint::VecModel::from((0..301).map(|i| message(&i.to_string())).collect::<Vec<_>>());
+        assert_eq!(trim_chat_window(&model, 300), Some(Some("5".to_string())));
+        assert_eq!(model.row_count(), 296);
+        assert_eq!(model.row_data(0).unwrap().id.as_str(), "5");
+    }
 
     #[test]
     fn metadata_uses_discord_timestamp_and_author_id() {

@@ -312,6 +312,38 @@ impl DiscordHttpClient {
         }
     }
 
+    /// Adds or removes the current user's reaction to a message.
+    pub async fn react_to_message(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        emoji: &str,
+        add: bool,
+    ) -> Result<(), String> {
+        let mut url = reqwest::Url::parse("https://discord.com/api/v10")
+            .map_err(|e| e.to_string())?;
+        {
+            let mut path = url.path_segments_mut().map_err(|_| "Invalid Discord API URL".to_string())?;
+            path.push("channels")
+                .push(channel_id)
+                .push("messages")
+                .push(message_id)
+                .push("reactions")
+                .push(emoji)
+                .push("@me");
+        }
+        let response = if add {
+            self.client.put(url).send().await
+        } else {
+            self.client.delete(url).send().await
+        }.map_err(|e| e.to_string())?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Reaction HTTP {}", response.status()))
+        }
+    }
+
     /// GET on a Discord API path (e.g. "/guilds/1/emojis").
     pub async fn get_json(&self, path: &str) -> Result<serde_json::Value, String> {
         let url = format!("https://discord.com/api/v10{}", path);
