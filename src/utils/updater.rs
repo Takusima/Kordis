@@ -86,40 +86,62 @@ pub fn get_local_version_string() -> String {
     }
 }
 
-/// Compares version string a with b (e.g., "0.2.2" > "0.2.1"). Only the numbers count:
-/// "1.3.1-beta" is 1.3.1. Reading each part as a whole number turned "1-beta" into 0, so
-/// a release that only changed the last number looked like the one already installed.
-pub fn is_newer_version(remote_ver: &str, current_ver: &str) -> bool {
-    let parse_ver = |v: &str| -> Vec<u64> {
-        v.trim_start_matches('v')
-            .split('.')
-            .map(|p| {
-                let digits = p.find(|c: char| !c.is_ascii_digit()).map_or(p, |end| &p[..end]);
-                digits.parse::<u64>().unwrap_or(0)
-            })
-            .collect()
-    };
+/// Compares semantic versions, including prerelease precedence.
+/// A stable release is newer than a prerelease with the same numeric version.
+fn compare_prerelease(remote: &str, current: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
 
-    let remote_parts = parse_ver(remote_ver);
-    let current_parts = parse_ver(current_ver);
+    let remote_ids: Vec<&str> = remote.split('.').collect();
+    let current_ids: Vec<&str> = current.split('.').collect();
 
-    let max_len = remote_parts.len().max(current_parts.len());
-    for i in 0..max_len {
-        let r = remote_parts.get(i).copied().unwrap_or(0);
-        let c = current_parts.get(i).copied().unwrap_or(0);
-        if r > c {
-            return true;
-        } else if r < c {
-            return false;
+    for (remote_id, current_id) in remote_ids.iter().zip(current_ids.iter()) {
+        let ordering = match (remote_id.parse::<u64>(), current_id.parse::<u64>()) {
+            (Ok(r), Ok(c)) => r.cmp(&c),
+            (Ok(_), Err(_)) => Ordering::Less,
+            (Err(_), Ok(_)) => Ordering::Greater,
+            (Err(_), Err(_)) => remote_id.cmp(current_id),
+        };
+        if ordering != Ordering::Equal {
+            return ordering;
         }
     }
-    false
+
+    remote_ids.len().cmp(&current_ids.len())
+}
+
+pub fn is_newer_version(remote_ver: &str, current_ver: &str) -> bool {
+    fn parse_version(value: &str) -> (Vec<u64>, Option<&str>) {
+        let without_build = value.trim().trim_start_matches('v').split('+').next().unwrap_or("");
+        let (core, prerelease) = without_build.split_once('-').unwrap_or((without_build, ""));
+        let numbers = core.split('.')
+            .map(|part| part.parse::<u64>().unwrap_or(0))
+            .collect();
+        (numbers, (!prerelease.is_empty()).then_some(prerelease))
+    }
+
+    let (remote_numbers, remote_prerelease) = parse_version(remote_ver);
+    let (current_numbers, current_prerelease) = parse_version(current_ver);
+
+    for index in 0..remote_numbers.len().max(current_numbers.len()) {
+        let remote = remote_numbers.get(index).copied().unwrap_or(0);
+        let current = current_numbers.get(index).copied().unwrap_or(0);
+        if remote != current {
+            return remote > current;
+        }
+    }
+
+    match (remote_prerelease, current_prerelease) {
+        (None, Some(_)) => true,
+        (Some(_), None) => false,
+        (Some(remote), Some(current)) => compare_prerelease(remote, current).is_gt(),
+        (None, None) => false,
+    }
 }
 
 /// Checks GitHub API for the latest release (respecting ignored versions)
 pub async fn check_for_updates() -> Option<ReleaseInfo> {
     let det = check_version_status_detailed(true).await.ok()?;
-    if det.status == VersionComparisonStatus::Outdated {
+    if det.status == VersionComparisonStatus::Outdated && !is_version_ignored(&det.remote_tag) {
         Some(ReleaseInfo {
             tag_name: det.remote_tag,
             version: det.remote_version,
@@ -573,6 +595,26 @@ mod tests {
         assert!(is_newer_version("1.4.0-beta", "1.3.1-beta"));
         assert!(!is_newer_version("1.3.1-beta", "1.3.1-beta"));
         assert!(!is_newer_version("1.3.0-beta", "1.3.1-beta"));
-        assert!(!is_newer_version("1.3.1", "1.3.1-beta"));
+    }
+
+    #[test]
+    fn stable_release_is_newer_than_same_prerelease_version() {
+        assert!(is_newer_version("1.4.0", "1.4.0-beta"));
+        assert!(is_newer_version("v1.4.0", "1.4.0-rc.2"));
+        assert!(!is_newer_version("1.4.0-beta", "1.4.0"));
+    }
+
+    #[test]
+    fn prerelease_identifiers_follow_semver_ordering() {
+        assert!(is_newer_version("1.4.0-rc.1", "1.4.0-beta.9"));
+        assert!(is_newer_version("1.4.0-beta.11", "1.4.0-beta.2"));
+        assert!(!is_newer_version("1.4.0-beta.2", "1.4.0-beta.11"));
+        assert!(!is_newer_version("1.4.0-alpha", "1.4.0-beta"));
+    }
+
+    #[test]
+    fn build_metadata_does_not_change_version_precedence() {
+        assert!(!is_newer_version("1.4.0+build.8", "1.4.0+build.1"));
+        assert!(is_newer_version("1.4.1+build.1", "1.4.0+build.9"));
     }
 }
