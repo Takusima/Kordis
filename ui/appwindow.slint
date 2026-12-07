@@ -5909,6 +5909,9 @@ export component AppWindow inherits Window {
                     clicked => {
                         root.reaction_target_message_id = root.image_viewer_message_id;
                         root.image_viewer_context_open = false;
+                        // The picker is part of the chat layer; close the viewer so
+                        // it is rendered above the image instead of hidden behind it.
+                        root.close_image_viewer();
                         if (!root.picker_open || root.picker_tab != 0) {
                             root.picker_toggle(0);
                         }

@@ -1586,9 +1586,9 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
     // PNG/APNG stickers are served as PNG; GIF stickers use Discord's media proxy.
     // Lottie stickers are JSON animations, which Slint's image renderer cannot display.
     let message_id = m["id"].as_str().unwrap_or("unknown");
-    if let Some(stickers) = m.get("sticker_items").and_then(|v| v.as_array())
-        .or_else(|| m.get("stickers").and_then(|v| v.as_array()))
-    {
+    let sticker_items = m.get("sticker_items").and_then(|v| v.as_array()).filter(|v| !v.is_empty())
+        .or_else(|| m.get("stickers").and_then(|v| v.as_array()));
+    if let Some(stickers) = sticker_items {
         for (index, sticker) in stickers.iter().enumerate() {
             let sticker_id = sticker["id"].as_str().unwrap_or("");
             let sticker_name = sticker["name"].as_str().unwrap_or("Sticker");
