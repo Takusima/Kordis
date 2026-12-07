@@ -1,4 +1,4 @@
-name: Build & Release Litecord
+name: Build & Release Litecord (Windows)
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       features:
-        description: "Extra cargo features for a test build (e.g. automation). Never published."
+        description: "Extra cargo features for a test build (never published)"
         type: string
         default: ""
 
@@ -21,13 +21,12 @@ permissions:
   contents: write
 
 env:
-  # Empty on pushes, tags and pull requests; only a manual run can set it.
   CARGO_FEATURES: ${{ inputs.features }}
 
 jobs:
   build-windows:
-    name: Build Windows (Installer & Portable)
-    runs-on: windows-latest
+    name: Build Windows 10 x64 (Installer & Portable)
+    runs-on: windows-2022
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,264 +36,111 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      # Rust-aware cache: restores registry, git deps and compiled artifacts
-      # Uses fallback restore keys so partial cache hits still save time
       - name: Cache Rust dependencies & build artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: "windows-release"
+          shared-key: "windows-2022-release"
           cache-on-failure: true
 
-      - name: Build Windows Binary (Release)
-        shell: bash
-        run: cargo build --release --bin litecord ${CARGO_FEATURES:+--features "$CARGO_FEATURES"}
-
-      - name: Package Windows Portable (.zip)
+      - name: Build Windows Binary
         shell: pwsh
         run: |
-          mkdir -p package_portable
+          if (![string]::IsNullOrWhiteSpace($env:CARGO_FEATURES)) {
+            cargo build --release --bin litecord --features $env:CARGO_FEATURES
+          } else {
+            cargo build --release --bin litecord
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Windows Portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package_portable | Out-Null
           Copy-Item target/release/litecord.exe package_portable/
           Copy-Item README.md package_portable/ -ErrorAction SilentlyContinue
-          Compress-Archive -Path package_portable/* -DestinationPath litecord-windows-x64-portable.zip
+          Compress-Archive -Path package_portable/* -DestinationPath litecord-windows-x64-portable.zip -Force
 
-      - name: Build Windows Installer (Inno Setup)
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows Installer
         shell: pwsh
         run: |
-          iscc installer.iss
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found." }
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows Portable Artifact
         uses: actions/upload-artifact@v4
         with:
           name: litecord-windows-x64-portable
           path: litecord-windows-x64-portable.zip
+          if-no-files-found: error
 
       - name: Upload Windows Setup Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Litecord-Setup-x64
           path: target/installer/Litecord-Setup-x64.exe
+          if-no-files-found: error
 
-  build-linux:
-    name: Build Linux (.tar.gz)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Linux System Dependencies
-        run: |
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            pkg-config \
-            libasound2-dev \
-            libssl-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            libxdo-dev \
-            libx11-dev \
-            libxkbcommon-dev \
-            libwayland-dev \
-            libfontconfig1-dev \
-            libfreetype6-dev \
-            libxkbcommon-x11-dev \
-            libxkbcommon-x11-0 \
-            patchelf \
-            xvfb
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-gnu
-
-      # Rust-aware cache: restores registry, git deps and compiled artifacts
-      - name: Cache Rust dependencies & build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: "linux-release"
-          cache-on-failure: true
-
-      - name: Build Linux Binary (Release)
-        run: cargo build --release --bin litecord ${CARGO_FEATURES:+--features "$CARGO_FEATURES"}
-
-      - name: Package Linux Binary (.tar.gz)
-        run: |
-          mkdir -p release-pkg
-          cp target/release/litecord release-pkg/
-          cp -r assets release-pkg/
-          cp README.md release-pkg/ 2>/dev/null || true
-          tar -czvf litecord-linux-x64.tar.gz -C release-pkg .
-
-      - name: Upload Linux tar.gz Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: litecord-linux-x64
-          path: litecord-linux-x64.tar.gz
-
-  # Anylinux AppImage, built the way pkgforge-dev documents it:
-  # https://pkgforge-dev.github.io/Anylinux-AppImages/HOW-TO-MAKE-THESE.html
-  # - build on Arch Linux (never Debian/Fedora), app installed under /usr
-  # - quick-sharun bundles the binary + every dlopen'd lib, sharun is the AppRun
-  # - no LD_LIBRARY_PATH tricks, libc is bundled so it runs on musl/old distros too
-  build-appimage:
-    name: Build Anylinux AppImage
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
-    steps:
-      - name: Install build & bundling dependencies (Arch)
-        run: |
-          pacman -Syu --noconfirm
-          pacman -S --noconfirm --needed \
-            base-devel git wget file strace rust clang cmake nasm pkgconf patchelf \
-            alsa-lib openssl gtk3 libayatana-appindicator xdotool \
-            libx11 libxcb libxkbcommon libxkbcommon-x11 wayland fontconfig freetype2 \
-            mesa vulkan-icd-loader pipewire pipewire-alsa \
-            gstreamer gst-plugins-base gst-plugins-good gst-plugin-pipewire \
-            xorg-server-xvfb
-
-      # quick-sharun refuses Arch's libgallium (it links libLLVM, +100 MiB, and
-      # needs recent kernels): swap in the Anylinux Mesa build without LLVM.
-      - name: Install Mesa without LLVM for bundling
-        # Authenticated GitHub API calls: anonymous ones hit the shared runner's rate limit.
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          wget --retry-connrefused --tries=5 -q             https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/refs/heads/main/useful-tools/get-debloated-pkgs.sh             -O ./get-debloated-pkgs.sh
-          sh ./get-debloated-pkgs.sh --add-opengl
-          rm -f ./get-debloated-pkgs.sh
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Cache Rust dependencies & build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: "linux-appimage"
-          cache-on-failure: true
-
-      - name: Build and install Litecord under /usr
-        run: |
-          cargo build --release --bin litecord ${CARGO_FEATURES:+--features "$CARGO_FEATURES"}
-          install -Dm755 target/release/litecord /usr/bin/litecord
-
-      - name: Bundle Anylinux AppImage (quick-sharun)
-        env:
-          DESKTOP: assets/litecord.desktop
-          ICON: assets/litecord.png
-          OUTPATH: ./dist
-          OUTNAME: Litecord-x86_64.AppImage
-          # Slint/winit renders through OpenGL; cpal talks to ALSA, which the
-          # PipeWire plugin must serve; tray-icon pulls GTK3 + appindicator.
-          DEPLOY_OPENGL: 1
-          DEPLOY_PIPEWIRE: 1
-          DEPLOY_GTK: 1
-          # Screen capture shells out to gst-launch-1.0 (src/screen_capture), so
-          # ship GStreamer and the launcher itself inside the AppImage.
-          DEPLOY_GSTREAMER: 1
-        run: |
-          wget --retry-connrefused --tries=5 -q \
-            https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/refs/heads/main/useful-tools/quick-sharun.sh \
-            -O ./quick-sharun
-          chmod +x ./quick-sharun
-          mkdir -p dist
-          # xvfb: quick-sharun briefly runs the binary to discover dlopen'd libs.
-          xvfb-run -a -- ./quick-sharun /usr/bin/litecord /usr/bin/gst-launch-1.0
-          ./quick-sharun --make-appimage
-          ls -lh dist
-          test -f dist/Litecord-x86_64.AppImage
-
-      - name: Upload Linux AppImage Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Litecord-x86_64.AppImage
-          path: dist/Litecord-x86_64.AppImage
-
-  # macOS (experimental): Apple Silicon .app, ad-hoc signed (no Developer ID yet,
-  # so Gatekeeper asks to confirm the first launch). See docs/MACOS_PORT_PLAN.md.
-  build-macos:
-    name: Build macOS (experimental .app)
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-
-      - name: Cache Rust dependencies & build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: "macos-release"
-          cache-on-failure: true
-
-      - name: Build macOS Binary (Release)
-        run: cargo build --release --bin litecord ${CARGO_FEATURES:+--features "$CARGO_FEATURES"}
-
-      - name: Bundle Litecord.app
-        run: |
-          VERSION=$(grep '^version' Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')
-          /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string ${VERSION%%-*}" scripts/macos/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${VERSION%%-*}" scripts/macos/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 12.0" scripts/macos/Info.plist
-          bash scripts/macos/bundle.sh target/release/litecord
-          ditto -c -k --keepParent target/release/Litecord.app Litecord-macOS-arm64-experimental.zip
-
-      - name: Upload macOS Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Litecord-macOS-arm64-experimental
-          path: Litecord-macOS-arm64-experimental.zip
-
-  create-release:
+  publish-release:
     name: Publish GitHub Release
-    needs: [build-windows, build-linux, build-appimage, build-macos]
+    needs: [build-windows]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.features == '')
-    runs-on: ubuntu-latest
+    runs-on: windows-2022
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Extract version from Cargo.toml
         id: version
+        shell: pwsh
         run: |
-          VERSION=$(grep '^version' Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Versão detectada: $VERSION"
+          $match = Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1
+          if ($null -eq $match) { throw "Package version was not found in Cargo.toml." }
+          $version = $match.Matches[0].Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Download all artifacts
+      - name: Download Windows artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-artifacts
-          merge-multiple: true
 
       - name: Display downloaded files
-        run: ls -lh release-artifacts
+        shell: pwsh
+        run: Get-ChildItem release-artifacts -Recurse | Format-Table FullName, Length
 
-      # The update dialog of older clients shows the release name. Notes = this
-      # version's changelog; a required update says so there, not in every name.
       - name: Extract release notes from CHANGELOG
+        shell: pwsh
         run: |
-          awk '/^## \[v/{n++} n==1' CHANGELOG.md | sed '1d' > release-notes.md
-          test -s release-notes.md
-          head -5 release-notes.md
+          $lines = Get-Content CHANGELOG.md
+          $start = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## \[v') { $start = $i; break }
+          }
+          if ($start -lt 0) { throw "No version heading found in CHANGELOG.md." }
+          $end = $lines.Count
+          for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## \[v') { $end = $i; break }
+          }
+          $notes = if ($end -gt ($start + 1)) { $lines[($start + 1)..($end - 1)] -join "`n" } else { "" }
+          if ([string]::IsNullOrWhiteSpace($notes)) { throw "Release notes are empty." }
+          [System.IO.File]::WriteAllText("release-notes.md", $notes, [System.Text.UTF8Encoding]::new($false))
 
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.version.outputs.version) }}
-          name: "Litecord v${{ steps.version.outputs.version }} (macOS experimental)"
+          name: "Litecord v${{ steps.version.outputs.version }} (Windows)"
           body_path: release-notes.md
           files: |
-            release-artifacts/Litecord-Setup-x64.exe
-            release-artifacts/litecord-windows-x64-portable.zip
-            release-artifacts/litecord-linux-x64.tar.gz
-            release-artifacts/Litecord-x86_64.AppImage
-            release-artifacts/Litecord-macOS-arm64-experimental.zip
+            release-artifacts/litecord-windows-x64-portable/litecord-windows-x64-portable.zip
+            release-artifacts/Litecord-Setup-x64/Litecord-Setup-x64.exe
           generate_release_notes: false
           append_body: false
           draft: false
           prerelease: false
-
-
