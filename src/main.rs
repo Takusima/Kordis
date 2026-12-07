@@ -5553,6 +5553,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     });
                 }
                 GatewayEvent::ReactionAdded { message_id, channel_id, emoji_name, emoji_id, user_is_self, count } => {
+                    invalidate_message_cache(&channel_id);
                     let active = active_channel_inner.lock().unwrap().clone();
                     if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
                         continue;
@@ -5565,6 +5566,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     });
                 }
                 GatewayEvent::ReactionRemoved { message_id, channel_id, emoji_name, emoji_id, user_is_self } => {
+                    invalidate_message_cache(&channel_id);
                     let active = active_channel_inner.lock().unwrap().clone();
                     if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
                         continue;
@@ -5577,6 +5579,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     });
                 }
                 GatewayEvent::ReactionsRemovedAll { message_id, channel_id } => {
+                    invalidate_message_cache(&channel_id);
                     let active = active_channel_inner.lock().unwrap().clone();
                     if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
                         continue;
@@ -5589,6 +5592,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     });
                 }
                 GatewayEvent::ReactionRemovedEmoji { message_id, channel_id, emoji_name, emoji_id } => {
+                    invalidate_message_cache(&channel_id);
                     let active = active_channel_inner.lock().unwrap().clone();
                     if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
                         continue;
