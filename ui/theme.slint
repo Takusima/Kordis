@@ -16,20 +16,21 @@ export enum AccentPreset {
 // One family (Inter, bundled) and one whole-pixel scale for the whole UI.
 // Fractional sizes and sub-11px text render blurry with the FemtoVG renderer.
 export global TypeScale {
+    in-out property <float> scale: 1.0;
     out property <string> family: "Inter";
-    out property <length> micro: 11px;     // badges, all-caps section labels
-    out property <length> caption: 12px;   // metadata, hints, timestamps
-    out property <length> small: 13px;     // secondary UI text
-    out property <length> body: 14px;      // default UI text
-    out property <length> title: 16px;     // panel and dialog titles
-    out property <length> heading: 20px;   // page headings
+    out property <length> micro: Math.round(11 * scale) * 1px;     // badges, all-caps section labels
+    out property <length> caption: Math.round(12 * scale) * 1px;   // metadata, hints, timestamps
+    out property <length> small: Math.round(13 * scale) * 1px;     // secondary UI text
+    out property <length> body: Math.round(14 * scale) * 1px;      // default UI text
+    out property <length> title: Math.round(16 * scale) * 1px;     // panel and dialog titles
+    out property <length> heading: Math.round(20 * scale) * 1px;   // page headings
 }
 
 // Chat reads a step larger than the denser navigation and settings UI.
 export global ChatTypography {
     out property <string> family: TypeScale.family;
-    out property <length> body-size: 15px;
-    out property <length> author-size: 15px;
+    out property <length> body-size: Math.round(15 * TypeScale.scale) * 1px;
+    out property <length> author-size: Math.round(15 * TypeScale.scale) * 1px;
     out property <length> preview-size: TypeScale.caption;
     out property <length> embed-size: TypeScale.body;
 }
@@ -37,6 +38,17 @@ export global ChatTypography {
 export global AppTheme {
     in-out property <ThemeMode> mode: ThemeMode.dark;
     in-out property <AccentPreset> accent-preset: AccentPreset.blue;
+    in-out property <bool> use-custom-accent: false;
+    in-out property <color> custom-accent: #8b5cf6;
+    in-out property <color> custom-accent-hover: #7c3aed;
+    in-out property <color> custom-accent-bright: #a78bfa;
+    in-out property <color> custom-accent-medium: #c4b5fd;
+    in-out property <color> custom-accent-soft: #c4b5fd;
+    in-out property <color> custom-accent-subtle: #8b5cf633;
+    in-out property <color> custom-accent-faint: #8b5cf624;
+    in-out property <color> custom-accent-selected: #8b5cf655;
+    in-out property <color> custom-accent-border-muted: #8b5cf688;
+    in-out property <color> custom-accent-border-strong: #8b5cf6aa;
 
     // Main surfaces
     out property <color> surface-window: mode == ThemeMode.dark ? #1e1f22 : #ffffff;
@@ -97,29 +109,29 @@ export global AppTheme {
     out property <color> border-on-accent-muted: #ffffffcc;
 
     // Brand and semantic states. Each preset keeps its related shades in sync.
-    out property <color> accent: accent-preset == AccentPreset.purple ? #8b5cf6 : accent-preset == AccentPreset.green ? #16a34a : accent-preset == AccentPreset.pink ? #db2777 : accent-preset == AccentPreset.orange ? #ea580c : #2563eb;
-    out property <color> accent-hover: accent-preset == AccentPreset.purple ? #7c3aed : accent-preset == AccentPreset.green ? #15803d : accent-preset == AccentPreset.pink ? #be185d : accent-preset == AccentPreset.orange ? #c2410c : #1d4ed8;
-    out property <color> accent-bright: accent-preset == AccentPreset.purple ? #a78bfa : accent-preset == AccentPreset.green ? #22c55e : accent-preset == AccentPreset.pink ? #ec4899 : accent-preset == AccentPreset.orange ? #f97316 : #3b82f6;
-    out property <color> accent-medium: accent-preset == AccentPreset.purple ? #c4b5fd : accent-preset == AccentPreset.green ? #4ade80 : accent-preset == AccentPreset.pink ? #f472b6 : accent-preset == AccentPreset.orange ? #fb923c : #60a5fa;
+    out property <color> accent: use-custom-accent ? custom-accent : (accent-preset == AccentPreset.purple ? #8b5cf6 : accent-preset == AccentPreset.green ? #16a34a : accent-preset == AccentPreset.pink ? #db2777 : accent-preset == AccentPreset.orange ? #ea580c : #2563eb);
+    out property <color> accent-hover: use-custom-accent ? custom-accent-hover : (accent-preset == AccentPreset.purple ? #7c3aed : accent-preset == AccentPreset.green ? #15803d : accent-preset == AccentPreset.pink ? #be185d : accent-preset == AccentPreset.orange ? #c2410c : #1d4ed8);
+    out property <color> accent-bright: use-custom-accent ? custom-accent-bright : (accent-preset == AccentPreset.purple ? #a78bfa : accent-preset == AccentPreset.green ? #22c55e : accent-preset == AccentPreset.pink ? #ec4899 : accent-preset == AccentPreset.orange ? #f97316 : #3b82f6);
+    out property <color> accent-medium: use-custom-accent ? custom-accent-medium : (accent-preset == AccentPreset.purple ? #c4b5fd : accent-preset == AccentPreset.green ? #4ade80 : accent-preset == AccentPreset.pink ? #f472b6 : accent-preset == AccentPreset.orange ? #fb923c : #60a5fa);
     out property <color> accent-link-hover: accent-bright;
-    out property <color> accent-soft: mode == ThemeMode.dark
+    out property <color> accent-soft: use-custom-accent ? custom-accent-soft : (mode == ThemeMode.dark
         ? (accent-preset == AccentPreset.purple ? #c4b5fd : accent-preset == AccentPreset.green ? #86efac : accent-preset == AccentPreset.pink ? #f9a8d4 : accent-preset == AccentPreset.orange ? #fdba74 : #93c5fd)
-        : accent-hover;
-    out property <color> accent-subtle: mode == ThemeMode.dark
+        : accent-hover);
+    out property <color> accent-subtle: use-custom-accent ? custom-accent-subtle : (mode == ThemeMode.dark
         ? (accent-preset == AccentPreset.purple ? #8b5cf633 : accent-preset == AccentPreset.green ? #16a34a33 : accent-preset == AccentPreset.pink ? #db277733 : accent-preset == AccentPreset.orange ? #ea580c33 : #3b82f633)
-        : (accent-preset == AccentPreset.purple ? #8b5cf622 : accent-preset == AccentPreset.green ? #16a34a22 : accent-preset == AccentPreset.pink ? #db277722 : accent-preset == AccentPreset.orange ? #ea580c22 : #2563eb22);
-    out property <color> accent-faint: mode == ThemeMode.dark
+        : (accent-preset == AccentPreset.purple ? #8b5cf622 : accent-preset == AccentPreset.green ? #16a34a22 : accent-preset == AccentPreset.pink ? #db277722 : accent-preset == AccentPreset.orange ? #ea580c22 : #2563eb22));
+    out property <color> accent-faint: use-custom-accent ? custom-accent-faint : (mode == ThemeMode.dark
         ? (accent-preset == AccentPreset.purple ? #8b5cf638 : accent-preset == AccentPreset.green ? #16a34a38 : accent-preset == AccentPreset.pink ? #db277738 : accent-preset == AccentPreset.orange ? #ea580c38 : #3b82f638)
-        : (accent-preset == AccentPreset.purple ? #8b5cf624 : accent-preset == AccentPreset.green ? #16a34a24 : accent-preset == AccentPreset.pink ? #db277724 : accent-preset == AccentPreset.orange ? #ea580c24 : #2563eb24);
-    out property <color> accent-selected: mode == ThemeMode.dark
+        : (accent-preset == AccentPreset.purple ? #8b5cf624 : accent-preset == AccentPreset.green ? #16a34a24 : accent-preset == AccentPreset.pink ? #db277724 : accent-preset == AccentPreset.orange ? #ea580c24 : #2563eb24));
+    out property <color> accent-selected: use-custom-accent ? custom-accent-selected : (mode == ThemeMode.dark
         ? (accent-preset == AccentPreset.purple ? #8b5cf655 : accent-preset == AccentPreset.green ? #16a34a55 : accent-preset == AccentPreset.pink ? #db277755 : accent-preset == AccentPreset.orange ? #ea580c55 : #3b82f655)
-        : (accent-preset == AccentPreset.purple ? #8b5cf62b : accent-preset == AccentPreset.green ? #16a34a2b : accent-preset == AccentPreset.pink ? #db27772b : accent-preset == AccentPreset.orange ? #ea580c2b : #2563eb2b);
-    out property <color> accent-border-muted: mode == ThemeMode.dark
+        : (accent-preset == AccentPreset.purple ? #8b5cf62b : accent-preset == AccentPreset.green ? #16a34a2b : accent-preset == AccentPreset.pink ? #db27772b : accent-preset == AccentPreset.orange ? #ea580c2b : #2563eb2b));
+    out property <color> accent-border-muted: use-custom-accent ? custom-accent-border-muted : (mode == ThemeMode.dark
         ? (accent-preset == AccentPreset.purple ? #8b5cf688 : accent-preset == AccentPreset.green ? #16a34a88 : accent-preset == AccentPreset.pink ? #db277788 : accent-preset == AccentPreset.orange ? #ea580c88 : #3b82f688)
-        : (accent-preset == AccentPreset.purple ? #8b5cf666 : accent-preset == AccentPreset.green ? #16a34a66 : accent-preset == AccentPreset.pink ? #db277766 : accent-preset == AccentPreset.orange ? #ea580c66 : #2563eb66);
-    out property <color> accent-border-strong: mode == ThemeMode.dark
+        : (accent-preset == AccentPreset.purple ? #8b5cf666 : accent-preset == AccentPreset.green ? #16a34a66 : accent-preset == AccentPreset.pink ? #db277766 : accent-preset == AccentPreset.orange ? #ea580c66 : #2563eb66));
+    out property <color> accent-border-strong: use-custom-accent ? custom-accent-border-strong : (mode == ThemeMode.dark
         ? (accent-preset == AccentPreset.purple ? #8b5cf6aa : accent-preset == AccentPreset.green ? #16a34aaa : accent-preset == AccentPreset.pink ? #db2777aa : accent-preset == AccentPreset.orange ? #ea580caa : #3b82f6aa)
-        : (accent-preset == AccentPreset.purple ? #8b5cf699 : accent-preset == AccentPreset.green ? #16a34a99 : accent-preset == AccentPreset.pink ? #db277799 : accent-preset == AccentPreset.orange ? #ea580c99 : #2563eb99);
+        : (accent-preset == AccentPreset.purple ? #8b5cf699 : accent-preset == AccentPreset.green ? #16a34a99 : accent-preset == AccentPreset.pink ? #db277799 : accent-preset == AccentPreset.orange ? #ea580c99 : #2563eb99));
     out property <color> link: mode == ThemeMode.dark ? #00a8fc : #006ce7;
     out property <color> info: #06b6d4;
     out property <color> success: #23a55a;

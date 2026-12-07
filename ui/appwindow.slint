@@ -128,6 +128,32 @@ export component AppWindow inherits Window {
     changed use-light-theme => {
         AppTheme.mode = use-light-theme ? ThemeMode.light : ThemeMode.dark;
     }
+    in-out property <float> ui_scale: 1.0;
+    changed ui_scale => { TypeScale.scale = ui_scale; }
+    in-out property <bool> custom_accent_enabled: false;
+    changed custom_accent_enabled => { AppTheme.use-custom-accent = custom_accent_enabled; }
+    in-out property <string> custom_accent_hex: "";
+    in-out property <string> custom_accent_status: "";
+    in-out property <color> custom_accent_color: #8b5cf6;
+    changed custom_accent_color => { AppTheme.custom-accent = custom_accent_color; }
+    in-out property <color> custom_accent_hover: #7c3aed;
+    changed custom_accent_hover => { AppTheme.custom-accent-hover = custom_accent_hover; }
+    in-out property <color> custom_accent_bright: #a78bfa;
+    changed custom_accent_bright => { AppTheme.custom-accent-bright = custom_accent_bright; }
+    in-out property <color> custom_accent_medium: #c4b5fd;
+    changed custom_accent_medium => { AppTheme.custom-accent-medium = custom_accent_medium; }
+    in-out property <color> custom_accent_soft: #c4b5fd;
+    changed custom_accent_soft => { AppTheme.custom-accent-soft = custom_accent_soft; }
+    in-out property <color> custom_accent_subtle: #8b5cf633;
+    changed custom_accent_subtle => { AppTheme.custom-accent-subtle = custom_accent_subtle; }
+    in-out property <color> custom_accent_faint: #8b5cf624;
+    changed custom_accent_faint => { AppTheme.custom-accent-faint = custom_accent_faint; }
+    in-out property <color> custom_accent_selected: #8b5cf655;
+    changed custom_accent_selected => { AppTheme.custom-accent-selected = custom_accent_selected; }
+    in-out property <color> custom_accent_border_muted: #8b5cf688;
+    changed custom_accent_border_muted => { AppTheme.custom-accent-border-muted = custom_accent_border_muted; }
+    in-out property <color> custom_accent_border_strong: #8b5cf6aa;
+    changed custom_accent_border_strong => { AppTheme.custom-accent-border-strong = custom_accent_border_strong; }
     in-out property <string> selected_accent_color: "blue";
     in-out property <[SettingOptionItem]> accent_color_options: [
         { id: "blue", name: "Blue", desc: "", is_selected: true },
@@ -251,6 +277,8 @@ export component AppWindow inherits Window {
     callback update_app_dismiss();
     callback update_app_ignore();
     callback check_for_updates();
+    callback apply_custom_accent(string /* #RRGGBB, empty resets to preset */);
+    callback change_ui_scale(float);
     callback reorder_guild(int, int);
     callback reorder_channel(int, int);
     // Row a channel dragged from row `from` by `dy` would land on (rows differ in height).
@@ -3676,6 +3704,9 @@ export component AppWindow inherits Window {
         gpu_selection_available: root.gpu_selection_available;
         stream_capture_status: root.stream_capture_status;
         use-light-theme: root.use-light-theme;
+        ui_scale: root.ui_scale;
+        custom_accent_hex <=> root.custom_accent_hex;
+        custom_accent_status: root.custom_accent_status;
         accent_color_options: root.accent_color_options;
         selected_accent_color: root.selected_accent_color;
         video_capture_options: root.video_capture_options;
@@ -3718,6 +3749,8 @@ export component AppWindow inherits Window {
         select_video_encoder(arg0) => { root.select_video_encoder(arg0); }
         toggle_theme => { root.toggle_theme(); }
         select_accent_color(arg0) => { root.select_accent_color(arg0); }
+        apply_custom_accent_color(arg0) => { root.apply_custom_accent(arg0); }
+        change_ui_scale(arg0) => { root.change_ui_scale(arg0); }
         pick_local_avatar => { root.pick_local_avatar(); }
         reset_local_avatar => { root.reset_local_avatar(); }
         select_video_capture_backend(arg0) => { root.select_video_capture_backend(arg0); }
