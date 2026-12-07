@@ -1,41 +1,41 @@
 <div align="center">
 
-# Litecord 🚀
+# Kordis 🚀
 ### Ultra-Lightweight, High-Performance Native Discord Client for Gamers
 
-[![Website](https://img.shields.io/badge/Website-ak4ai.github.io%2FLitecord-5865F2.svg?style=flat-square&logo=googlechrome&logoColor=white)](https://ak4ai.github.io/Litecord/)
-[![GitHub Release](https://img.shields.io/github/v/release/Ak4ai/Litecord?style=flat-square&color=blueviolet)](https://github.com/Ak4ai/Litecord/releases)
-[![CI Verification](https://github.com/Ak4ai/Litecord/actions/workflows/ci.yml/badge.svg)](https://github.com/Ak4ai/Litecord/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/badge/Website-github.com%2FTakusima%2FKordis-5865F2.svg?style=flat-square&logo=googlechrome&logoColor=white)](https://github.com/Takusima/Kordis)
+[![GitHub Release](https://img.shields.io/github/v/release/Takusima/Kordis?style=flat-square&color=blueviolet)](https://github.com/Takusima/Kordis/releases)
+[![CI Verification](https://github.com/Takusima/Kordis/actions/workflows/ci.yml/badge.svg)](https://github.com/Takusima/Kordis/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Language-Rust_2021-orange.svg?style=flat-square&logo=rust)](https://www.rust-lang.org/)
 [![GUI](https://img.shields.io/badge/GUI-Slint_1.9-blue.svg?style=flat-square)](https://slint.dev/)
 [![Security](https://img.shields.io/badge/Security-AES--256--GCM_%7C_Windows_DPAPI_%7C_DAVE_E2EE-blueviolet.svg?style=flat-square)](SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 <p align="center">
-  <b>Litecord</b> is an ultra-fast, native desktop client for Discord engineered from scratch in <b>Rust</b> for <b>gamers, streamers, and competitive esports players</b>. Running with <b>&lt; 0.1% CPU</b> and <b>~10 MB RAM in the tray</b>, it eliminates background micro-stutters and drops zero in-game FPS while delivering <b>Full HD 1080p 60 FPS Screen Sharing</b>, <b>IGL / Shot-Caller Speech Priority Ducking</b>, <b>Detached Stream Popouts</b>, <b>QR Code Mobile Login</b>, <b>Smart Slash Commands</b>, <b>Unified Emojis</b>, and <b>On-Demand Ephemeral Attachments</b>.
+  <b>Kordis</b> is an ultra-fast, native desktop client for Discord engineered from scratch in <b>Rust</b> for <b>gamers, streamers, and competitive esports players</b>. Running with <b>&lt; 0.1% CPU</b> and <b>~10 MB RAM in the tray</b>, it eliminates background micro-stutters and drops zero in-game FPS while delivering <b>Full HD 1080p 60 FPS Screen Sharing</b>, <b>IGL / Shot-Caller Speech Priority Ducking</b>, <b>Detached Stream Popouts</b>, <b>QR Code Mobile Login</b>, <b>Smart Slash Commands</b>, <b>Unified Emojis</b>, and <b>On-Demand Ephemeral Attachments</b>.
 </p>
 
-[🌐 Live Website](https://ak4ai.github.io/Litecord/) • [📚 Docs & Wiki](docs/README.md) • [🧾 Code Provenance](docs/CODE_PROVENANCE.md) • [🇧🇷 Versão em Português](README_PT.md) • [📦 Downloads](#-downloads--releases) • [🎮 Gamer Features](#-why-gamers-choose-litecord) • [⚡ Benchmarks](#-benchmarks-vs-official-discord) • [📺 1080p 60 FPS Video Pipeline](#-full-hd-1080p-60-fps-video--audio-pipeline) • [✨ All Features](#-features-breakdown) • [🛡️ Security & Privacy](SECURITY.md) • [🛠️ Build from Source](#-building-from-source)
+[🌐 Live Website](https://github.com/Takusima/Kordis) • [📚 Docs & Wiki](docs/README.md) • [🧾 Code Provenance](docs/CODE_PROVENANCE.md) • [🇧🇷 Versão em Português](README_PT.md) • [📦 Downloads](#-downloads--releases) • [🎮 Gamer Features](#-why-gamers-choose-kordis) • [⚡ Benchmarks](#-benchmarks-vs-official-discord) • [📺 1080p 60 FPS Video Pipeline](#-full-hd-1080p-60-fps-video--audio-pipeline) • [✨ All Features](#-features-breakdown) • [🛡️ Security & Privacy](SECURITY.md) • [🛠️ Build from Source](#-building-from-source)
 
 <br/>
 
-<img src="assets/demo_preview.gif" alt="Litecord Native Interface Demo" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
+<img src="assets/demo_preview.gif" alt="Kordis Native Interface Demo" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
 
 <br/><br/>
 
-<img src="assets/promo_preview_en.gif" alt="Litecord promo: ultra-light, peer-to-peer and secure" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
+<img src="assets/promo_preview_en.gif" alt="Kordis promo: ultra-light, peer-to-peer and secure" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
 
 </div>
 
 ---
 
-## 🎮 Why Gamers Choose Litecord
+## 🎮 Why Gamers Choose Kordis
 
 - 🏆 **Zero In-Game FPS Drops & Micro-Stutters**: Reclaims CPU threads eaten by Chromium/Electron, improving 1% low framerates in competitive titles (*CS2, Valorant, Warzone, Apex Legends, Fortnite, League of Legends*).
 - 📺 **Full HD 1080p 60 FPS Screen Sharing on the GPU**: The captured screen never leaves the GPU: it is scaled, converted and encoded there (NVENC, Quick Sync or AMF), and the viewer's GPU decodes it and draws it straight to the window. Sending 1080p60 costs ~13% of one CPU core and watching ~8%.
-- 🤝 **Go Live with the Official Discord**: Friends on the official Discord apps (desktop, web or phone) watch your stream through Discord's own Go Live, with sound, and you watch theirs inside Litecord. Without Nitro it stays within Discord's free 720p 30 FPS unless you unlock it in Settings.
+- 🤝 **Go Live with the Official Discord**: Friends on the official Discord apps (desktop, web or phone) watch your stream through Discord's own Go Live, with sound, and you watch theirs inside Kordis. Without Nitro it stays within Discord's free 720p 30 FPS unless you unlock it in Settings.
 - 👀 **Watch on Demand**: A new stream shows up as LIVE with a **Watch** button, like on Discord. Nothing is sent to anyone who is not watching, and with no viewers the sender does not encode at all.
-- 🌍 **Share to a Browser**: Send your stream to up to three friends who do not have Litecord, through a link they open in Chrome, Edge or Firefox, with no login.
+- 🌍 **Share to a Browser**: Send your stream to up to three friends who do not have Kordis, through a link they open in Chrome, Edge or Firefox, with no login.
 - 👑 **Squad Leader & IGL Priority Ducking**: Set shot-callers to Priority 2 (`[ - ] P:2 [ + ]`) so critical tactical callouts automatically duck background chatter and music bots during clutch moments.
 - 🪟 **Detached Video & Stream Popouts (PiP)**: Pop out live screen shares and video streams into a dedicated floating Picture-in-Picture window down to 180px with an always-on-top pin, responsive controls hierarchy, and click-through ghost mode.
 - 🌐 **Native Proxy Support & Censorship Bypass**: Built-in routing for HTTP/HTTPS proxies, SOCKS5 (Tor, Shadowsocks, V2Ray), and OS System Proxy, featuring real-time ping/latency diagnostics and proactive offline detection.
@@ -45,7 +45,7 @@
 - 🖼️ **On-Demand Ephemeral Image Attachments**: Minecraft-style pixel-art placeholders (~500 bytes) with dynamic proportional height and zero-residue temp downloads.
 - 🎨 **Unified Emoji System (Twemoji + Discord CDN)**: Zero missing tofu squares (`□`). Full support for Discord custom animated/static emojis and Unicode emojis across chat, embeds, and bot buttons.
 - 🖥️ **CPU-Rendered Interface by Default**: The UI is drawn on the CPU, so no GPU context or graphics driver threads sit next to your game, and in the tray the app wakes up less than once per second. GPU rendering is one switch away in Settings → Video & Interface.
-- 📊 **Real-Time Hardware Performance HUD**: Shows process-specific CPU usage, physical RAM in MB, and GPU load right in the titlebar HUD, with live Windows Taskbar updates (`Litecord - x%/ymb`) and System Tray tooltips.
+- 📊 **Real-Time Hardware Performance HUD**: Shows process-specific CPU usage, physical RAM in MB, and GPU load right in the titlebar HUD, with live Windows Taskbar updates (`Kordis - x%/ymb`) and System Tray tooltips.
 - 🔊 **Dynamic Audio Output Switching**: Switch output audio devices (headphones/speakers) mid-call on the fly with automatic playback thread re-binding, without leaving the voice room or restarting the application.
 - 🎯 **GPU Selection & Hardware Encoding**: Automatic mode uses the GPU that drives the captured screen (on a laptop the dedicated GPU stays free for the game), or pick Intel, NVIDIA, AMD or CPU (OpenH264) in Settings, which also shows the GPU and method really in use.
 - 🖱️ **Mouse Buttons as Shortcuts**: Mute and deafen with the side, middle or right mouse button. With keyboard shortcuts only, the shortcut listener sleeps until a key is pressed.
@@ -56,7 +56,6 @@
 - 🎨 **Light & Dark Themes with Persistent Preference**: Enjoy a clean, optional native Light Theme for daytime reading alongside the default Dark Theme, with centralized semantic tokens in Slint (`AppTheme`).
 - 👥 **Voice Channel Participants Preview**: See who is inside voice channels before joining with compact participant rows, initial avatars, 1-click connect, and member state fingerprinting.
 - 🛡️ **Intelligent Channel Permission Filtering**: Evaluates Discord `VIEW_CHANNEL` hierarchy locally to hide inaccessible channels and empty categories, keeping your navigation clutter-free.
-- 🐧 **Universal AnyLinux AppImage**: Truly portable, distro-agnostic Linux package (`Litecord-x86_64.AppImage`) bundled with all dynamic dependencies (`libxdo.so.3`, `libayatana-appindicator3`, etc.), guaranteed to run out of the box across any Linux distribution.
 - ⚙️ **Anywhere Settings Access**: Titlebar gear icon accessible even from the login screen, with auto-routing to proxy settings on network failure.
 - 🌐 **7 Built-in Languages**: Automatic OS language detection with English, Portuguese, Spanish, German, French, Russian, and Japanese.
 
@@ -64,7 +63,7 @@
 
 ## ⚡ Benchmarks vs Official Discord
 
-| Metric | Official Discord (Electron) | **Litecord (Native Rust + Slint)** | Gaming Impact |
+| Metric | Official Discord (Electron) | **Kordis (Native Rust + Slint)** | Gaming Impact |
 | :--- | :--- | :--- | :--- |
 | **Idle CPU Usage** | 1.5% - 4.5% | **0.00% - 0.02% (DeepSleep: 0.0%)** | 🚀 **150x lighter CPU footprint** |
 | **Active Voice CPU** | 4.0% - 8.0% | **~0.1% - 0.3%** | ⚡ **Zero Game Stuttering** |
@@ -80,7 +79,7 @@
 
 ## 📺 Full HD 1080p 60 FPS Video & Audio Pipeline
 
-Litecord streams with its own native engine (`src/screen_capture/`). On Windows the picture stays on the GPU from capture to display:
+Kordis streams with its own native engine (`src/screen_capture/`). On Windows the picture stays on the GPU from capture to display:
 
 ```text
   [ Screen ] ──(DXGI Desktop Duplication / Windows Graphics Capture)──► GPU texture
@@ -98,7 +97,7 @@ Litecord streams with its own native engine (`src/screen_capture/`). On Windows 
 
 ### 🚀 Key Engineering Pillars:
 1. **Zero-Copy GPU Pipeline (Windows)**:
-   - Capture, scaling, colour conversion, encoding, decoding and display all happen on the GPU; the CPU never touches the pixels. When the GPU cannot do a step, Litecord falls back to the CPU path by itself.
+   - Capture, scaling, colour conversion, encoding, decoding and display all happen on the GPU; the CPU never touches the pixels. When the GPU cannot do a step, Kordis falls back to the CPU path by itself.
 2. **End-to-End Encrypted, per Stream (AES-256-GCM)**:
    - Each stream draws a random key, which is handed only to viewers who asked to watch and are in the voice channel, encrypted for each of them with X25519. Video and audio frames are encrypted with **AES-256-GCM**; only the sender can end its stream.
 3. **Hardware-Accelerated AES-NI Performance**:
@@ -107,7 +106,7 @@ Litecord streams with its own native engine (`src/screen_capture/`). On Windows 
    - Captures crystal-clear in-game audio directly from Windows audio endpoints and mixes it synchronously with the video frame timeline.
 5. **DRM / Streaming Mode Browser Launcher**:
    - Launch your default browser (*Chrome, Edge, Brave*) in an isolated, streaming-optimized profile with `--disable-gpu-compositing` and `--disable-features=HardwareProtectedVideo` to watch Netflix, Prime Video, HBO Max, and YouTube with friends without black screens.
-6. **LTPV (Litecord Peer-to-Peer Video Protocol) with FEC Recovery**:
+6. **LTPV (Kordis Peer-to-Peer Video Protocol) with FEC Recovery**:
    - Packets are split into **1350-byte chunks** (matching standard network MTU) with XOR Forward Error Correction (FEC) to recover dropped frames seamlessly without retransmission delays.
 7. **Floating Picture-in-Picture (PiP) Popout Window**:
    - Detach streams into a standalone floating window with an **Always-on-Top Pin** and independent audio volume sliders (0–200%).
@@ -125,7 +124,7 @@ Litecord streams with its own native engine (`src/screen_capture/`). On Windows 
 - **Microphone VAD & Sensitivity Test**: Real-time visual audio meter (30 FPS) with adjustable threshold slider saved automatically to `.litecord_audio_config.json`.
 
 <div align="center">
-  <img src="assets/demo_voice.gif" alt="Litecord Voice Channels & Speech Priority Ducking Demo" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
+  <img src="assets/demo_voice.gif" alt="Kordis Voice Channels & Speech Priority Ducking Demo" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
 </div>
 
 <br/>
@@ -148,9 +147,9 @@ Take control of crowded voice calls with custom per-user priorities (`[ - ] P:N 
 ### 📱 4. QR Code Remote Auth & Encrypted Token Vaults (Linux + Windows)
 - **Instant QR Code Login**: Scan the on-screen QR code with your Discord Mobile App (Settings -> Scan QR Code) to log in instantly.
 - **Linux Hardware-Bound AES-256-GCM Vault (`~/.config/litecord/session.vault`)**: Follows the XDG Base Directory specification with strict Unix permissions (`0700` directory, `0600` file). Credentials are encrypted at rest with AES-256-GCM using keys derived from `/etc/machine-id` and UID, preventing token exfiltration across machines.
-- **Windows DPAPI Encryption (`%APPDATA%/Litecord/session.vault`)**: Locally stored tokens are protected via Windows DPAPI (`CryptProtectData`), bound to the local user account.
+- **Windows DPAPI Encryption (`%APPDATA%/Litecord/session.vault (legacy data folder retained for upgrade compatibility)`)**: Locally stored tokens are protected via Windows DPAPI (`CryptProtectData`), bound to the local user account.
 - **Strict Zero-Token Logging & Atomic Cleanup**: Tokens are never printed in logs or console output and are atomically purged upon logout.
-- **Direct Discord Connections**: No intermediary proxies or tracking servers. Chat and calls go directly to `discord.com` endpoints; the only other servers are Litecord's own signaling worker (screen sharing, no media goes through it) and GitHub (updates).
+- **Direct Discord Connections**: No intermediary proxies or tracking servers. Chat and calls go directly to `discord.com` endpoints; the only other servers are Kordis's own signaling worker (screen sharing, no media goes through it) and GitHub (updates).
 - **Shell Injection Shield**: Hyperlinks are strictly validated against an `http://` / `https://` whitelist and dispatched via native OS APIs (`ShellExecuteW` / `xdg-open`)—never through shell interpreters (`cmd.exe`).
 
 ### ⌨️ 5. Intelligent Slash Commands & Parameter Chips
@@ -161,7 +160,7 @@ Take control of crowded voice calls with custom per-user priorities (`[ - ] P:N 
 ### 🖼️ 6. Ultra-Lightweight On-Demand Image Attachments
 - **Minecraft Pixel-Art Placeholders**: Low-resolution (~500 bytes) chunky 8-bit preview before downloading.
 - **Fixed Width (320px) & Proportional Height**: Dynamically adapts height to match the image's original aspect ratio (16:9, portrait, square).
-- **Path-Traversal Sanitized Downloads**: Attachment filenames are strictly sanitized against directory traversal attacks and confined to ephemeral temp folders (`%TEMP%/Litecord/temp_images/`), wiped on startup and shutdown.
+- **Path-Traversal Sanitized Downloads**: Attachment filenames are strictly sanitized against directory traversal attacks and confined to ephemeral temp folders (`%TEMP%/Kordis/temp_images/`), wiped on startup and shutdown.
 - **Collapsed Link Archive**: Image URLs remain accessible inside the collapsed message view without cluttering chat.
 
 ### 🎨 7. Unified Emoji System (Twemoji + Discord CDN)
@@ -171,7 +170,7 @@ Take control of crowded voice calls with custom per-user priorities (`[ - ] P:N 
 
 ### ⚡ 8. DeepSleep Mode & Extreme Efficiency
 - **Sub-0.1% CPU Idle**: UI event dispatch loop is decoupled and capped at 30 FPS for microphone meters.
-- **System Tray DeepSleep**: Minimizing Litecord to the system tray completely suspends all visual rendering loops while keeping voice audio streaming in background.
+- **System Tray DeepSleep**: Minimizing Kordis to the system tray completely suspends all visual rendering loops while keeping voice audio streaming in background.
 - **Delta Badge Fingerprinting**: Sidebar channel member count badges update only on real state changes, preventing unnecessary thread wakeups.
 - **In-App Update Integrity**: Background GitHub release version checker with strict origin domain verification.
 
@@ -179,7 +178,7 @@ Take control of crowded voice calls with custom per-user priorities (`[ - ] P:N 
 
 ## 🛡️ Cybersecurity, Privacy & Account Safety
 
-Security, privacy, and account integrity are core engineering pillars of Litecord:
+Security, privacy, and account integrity are core engineering pillars of Kordis:
 
 ### 🔒 1. Cryptographic Security Architecture
 
@@ -187,7 +186,7 @@ Security, privacy, and account integrity are core engineering pillars of Litecor
 | :--- | :--- | :--- |
 | **P2P Video & Screen Sharing** | **AES-256-GCM, random key per stream, delivered to each viewer with X25519** | 🛡️ **End-to-end encrypted**. Only viewers who asked to watch can decrypt it. |
 | **Stream Audio** | **Opus frames, AES-256-GCM with the stream key** | 🛡️ **End-to-end encrypted**, like the video. |
-| **P2P Signaling** | **Litecord's own Cloudflare Worker, one room per voice channel** | ⚠️ **Carries no media.** Presence is encrypted with a key derived from the channel ID, so whoever knows that ID can read the addresses announced in the room (see [WATCH_ON_DEMAND.md](docs/WATCH_ON_DEMAND.md)). |
+| **P2P Signaling** | **Kordis's own Cloudflare Worker, one room per voice channel** | ⚠️ **Carries no media.** Presence is encrypted with a key derived from the channel ID, so whoever knows that ID can read the addresses announced in the room (see [WATCH_ON_DEMAND.md](docs/WATCH_ON_DEMAND.md)). |
 | **Discord Voice Gateway** | **Official DAVE Protocol (MLS RFC 9420) + Opus PLC** | 🛡️ **Discord Certified E2EE Voice**. Direct SFU connection. |
 | **Token Storage at Rest (Linux)** | **AES-256-GCM Hardware-Bound (`~/.config/litecord/`)** | 🛡️ **Machine/User Bound (0700/0600)**. Key tied to `/etc/machine-id` + UID. |
 | **Token Storage at Rest (Windows)** | **Windows DPAPI (`CryptProtectData`)** | 🛡️ **OS Vault Protected**. Bound to local Windows user session. |
@@ -197,60 +196,28 @@ Security, privacy, and account integrity are core engineering pillars of Litecor
 | **Application Updater** | **Strict GitHub Origin Domain Verification (TLS/HTTPS)** | 🛡️ **Spoofing & Man-in-the-Middle Protected**. |
 
 ### 🌐 2. Zero-Trust & Direct Connections Only (No Intermediaries)
-- Litecord talks directly to official Discord endpoints (`discord.com/api`, `gateway.discord.gg`, and Discord Voice SFUs).
-- The only other server is Litecord's own signaling worker on Cloudflare, which introduces peers for screen sharing and serves the page for browser viewers. **No video or audio goes through it**: streams travel directly between the people in the call.
+- Kordis talks directly to official Discord endpoints (`discord.com/api`, `gateway.discord.gg`, and Discord Voice SFUs).
+- The only other server is Kordis's own signaling worker on Cloudflare, which introduces peers for screen sharing and serves the page for browser viewers. **No video or audio goes through it**: streams travel directly between the people in the call.
 - **No third-party tracking relays and no telemetry backends**.
 - **100% Open Source & Auditable (MIT License)**: Every line of Rust code is public and verifiable by the community.
 
 ### ⚠️ 3. Discord Terms of Service (ToS) & Account Safety
-- **Strictly Human-Driven (Zero Automation / Selfbots):** Litecord is engineered purely as a lightweight interactive desktop client for human gamers. It contains **no automated scrapers, no auto-responders, no mass-messaging tools, and no bot scripts** that trigger Discord's automated anti-abuse detection heuristics.
+- **Strictly Human-Driven (Zero Automation / Selfbots):** Kordis is engineered purely as a lightweight interactive desktop client for human gamers. It contains **no automated scrapers, no auto-responders, no mass-messaging tools, and no bot scripts** that trigger Discord's automated anti-abuse detection heuristics.
 - **Official Gateway Protocol Compliance:** Connects via standard Discord Gateway v9 and Voice Gateway v9 channels, emitting normal human-paced interaction events and respecting API rate limits.
-- **Transparent ToS Disclaimer:** Like all third-party Discord software (*Vencord, BetterDiscord, Ripcord*), using an alternative client is technically against Discord's Terms of Service. Litecord is provided for performance and educational purposes.
+- **Transparent ToS Disclaimer:** Like all third-party Discord software (*Vencord, BetterDiscord, Ripcord*), using an alternative client is technically against Discord's Terms of Service. Kordis is provided for performance and educational purposes.
 
 ---
 
 ## 📦 Downloads & Releases
 
-Pre-compiled production binaries are available under [GitHub Releases](https://github.com/Ak4ai/Litecord/releases):
+Windows 10 x64 production binaries are available under [GitHub Releases](https://github.com/Takusima/Kordis/releases):
 
 | Distribution | File | Details |
 | :--- | :--- | :--- |
-| **🪟 Windows Setup (Beta 1.4.0)** | `Litecord-Setup-x64.exe` | Inno Setup installer with Desktop shortcut and uninstaller. |
-| **🪟 Windows Portable (Beta 1.4.0)** | `litecord-windows-x64-portable.zip` | Standalone executable (`litecord.exe`). Statically linked CRT (`+crt-static`). |
-| **🐧 Linux AppImage (Beta 1.4.0 - Recommended)** | `Litecord-x86_64.AppImage` | Universal distro-agnostic AppImage (quick-sharun). Runs on any x86_64 Linux distro out of the box. |
-| **🐧 Linux Standalone (Beta 1.4.0)** | `litecord-linux-x64.tar.gz` | Native x86_64 Linux binary compiled with ALSA, X11/PipeWire and System Tray support. |
-| **🍎 macOS Apple Silicon (Experimental)** | `Litecord-macOS-arm64-experimental.zip` | Experimental `.app` for M-series Macs. Not signed with an Apple Developer ID yet: right-click → Open on the first launch. Screen sharing is not available on macOS yet. |
+| **🪟 Windows Setup (Beta 1.4.0)** | `Kordis-Setup-x64.exe` | Inno Setup installer with Desktop shortcut and uninstaller. |
+| **🪟 Windows Portable (Beta 1.4.0)** | `Kordis-windows-x64-portable.zip` | Standalone executable (`Kordis.exe`). Statically linked CRT (`+crt-static`). |
 
-### 🚀 Running the AppImage on Linux
-```bash
-chmod +x Litecord-x86_64.AppImage
-./Litecord-x86_64.AppImage
-```
-
----
-
-## 🐧 Linux — Quick Install (One-Line)
-
-Open your terminal and paste:
-
-```bash
-curl -sSL https://raw.githubusercontent.com/Ak4ai/Litecord/main/install.sh | bash
-```
-
-The script will:
-1. 📥 Download the latest pre-compiled binary from GitHub Releases automatically
-2. 🔧 Automatically detect and install runtime dependencies (`xdotool`, `libayatana-appindicator`) on Arch Linux, Debian/Ubuntu, and Fedora
-3. 📂 Install it to `~/.local/bin/litecord`
-4. 🖥️ Create a `.desktop` entry for your app launcher
-5. ✅ Tell you if you need to add `~/.local/bin` to your `$PATH`
-
-> **Requirements:** `curl` and `tar` (pre-installed on virtually all Linux distros).
-
-To uninstall (it asks whether to also delete your settings and saved accounts):
-
-```bash
-curl -sSL https://raw.githubusercontent.com/Ak4ai/Litecord/main/uninstall.sh | bash
-```
+Linux and macOS packages are not part of this Windows 10-first release phase.
 
 ---
 
@@ -269,14 +236,14 @@ cargo run
 ```bash
 cargo build --release
 ```
-The optimized executable will be located at `target/release/litecord.exe` (Windows) or `target/release/litecord` (Linux).
+The optimized executable will be located at `target/release/kordis.exe` on Windows 10.
 
 ---
 
 ## 📂 Project Architecture
 
 ```text
-Litecord/
+Kordis/
 ├── assets/                   # Vector SVG icons, app branding, and audio assets
 ├── docs/                     # Technical specifications, security audits, and Wiki mirror
 │   └── wiki/                 # Mirror of GitHub Wiki technical documentation
@@ -306,7 +273,7 @@ Litecord/
 | **Voice & Audio Pipeline** | `src/gateway/voice.rs`, `src/audio/` | 48kHz stereo CPAL stream, Opus PLC, Voice Activity Detection (VAD), Dynamic Speaker Device Switching, IGL Ducking, and Discord DAVE E2EE. |
 | **Screen Share & Video** | `src/screen_capture/` | Direct3D 11 / DXGI Desktop Duplication, LTPV UDP packetizer (1350B MTU) with XOR Forward Error Correction (FEC), and PiP popout window. |
 | **Hardware GPU Encoding** | `src/encoder/` | Silicon-accelerated video compression: NVIDIA NVENC, AMD AMF Direct3D 11, Windows Media Foundation (WMF) MFT, and OpenH264 SIMD. |
-| **Hardware Performance HUD** | `src/utils/hardware_monitor.rs` | Real-time process-specific CPU% (`GetProcessTimes`), physical RAM in MB (`K32GetProcessMemoryInfo`), PDH GPU engine counter, Taskbar title (`Litecord - x%/ymb`), and Tray tooltip. |
+| **Hardware Performance HUD** | `src/utils/hardware_monitor.rs` | Real-time process-specific CPU% (`GetProcessTimes`), physical RAM in MB (`K32GetProcessMemoryInfo`), PDH GPU engine counter, Taskbar title (`Kordis - x%/ymb`), and Tray tooltip. |
 | **Credential & Vault Security** | `src/auth/vault.rs`, `src/auth/remote_auth.rs` | Multi-Account Vault (Windows DPAPI / Linux AES-256-GCM), 1-click account switching, and Discord mobile QR Code authentication. |
 | **Discord Gateway & API** | `src/gateway/client.rs`, `src/gateway/types.rs` | WebSocket connection to Gateway v9/v10, REST API v9 interaction, channel message synchronization, and slash command indexing. |
 | **Network & Proxy Manager** | `src/utils/network_settings.rs` | Support for HTTP/HTTPS, SOCKS5 (Tor/Shadowsocks/V2Ray), and System Proxy with live Gateway ping diagnostics and zero-downtime hot reloading. |
@@ -317,10 +284,10 @@ Litecord/
 
 ## 🤝 Contributing & Pull Requests
 
-We welcome all developers, gamers, and audio enthusiasts to help build Litecord! 
+We welcome all developers, gamers, and audio enthusiasts to help build Kordis! 
 
 ### 🎯 Project Vision & Philosophy:
-Litecord is built to be a **simple, clean, and ultra-lightweight interface for gamers** to use Discord without background lag, high CPU/RAM overhead, or bloat. 
+Kordis is built to be a **simple, clean, and ultra-lightweight interface for gamers** to use Discord without background lag, high CPU/RAM overhead, or bloat. 
 - **Core Track (`main`)**: Strictly dedicated to performance, low-latency audio, and minimal essentials (< 0.1% CPU, < 35 MB RAM).
 - **Alternative Branches & Releases**: Any modifications or experimental features can be published as alternative branches or release tracks.
 

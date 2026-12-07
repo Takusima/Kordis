@@ -45,12 +45,18 @@ fn create_default_icon() -> Icon {
 
     for y in 0..height {
         for x in 0..width {
-            let is_border = x == 0 || x == width - 1 || y == 0 || y == height - 1;
-            if is_border {
-                rgba.extend_from_slice(&[0x11, 0x12, 0x14, 0xFF]);
+            let is_spine = (6..=10).contains(&x) && (4..=28).contains(&y);
+            let branch_x = x.saturating_sub(10) as i32;
+            let upper_y = 16 - branch_x * 11 / 15;
+            let lower_y = 16 + branch_x * 11 / 15;
+            let on_branch = (10..=25).contains(&x)
+                && ((y as i32 - upper_y).abs() <= 2 || (y as i32 - lower_y).abs() <= 2);
+            let color = if is_spine || on_branch {
+                [0x8A, 0x2B, 0xE2, 0xFF]
             } else {
-                rgba.extend_from_slice(&[0x58, 0x65, 0xF2, 0xFF]);
-            }
+                [0x00, 0x00, 0x00, 0xFF]
+            };
+            rgba.extend_from_slice(&color);
         }
     }
 
@@ -66,7 +72,7 @@ impl SystemTrayManager {
         }
 
         let tray_menu = Menu::new();
-        let show_item = MenuItem::new("Exibir Litecord", true, None);
+        let show_item = MenuItem::new("Exibir Kordis", true, None);
         let quit_item = MenuItem::new("Sair", true, None);
 
         let show_id = show_item.id().clone();
@@ -81,7 +87,7 @@ impl SystemTrayManager {
             .with_icon(icon)
             .with_menu(Box::new(tray_menu))
             .with_menu_on_left_click(true)
-            .with_tooltip("Litecord - Discord Client Ultra-Leve")
+            .with_tooltip("Kordis - Discord Client")
             .build()
         {
             Ok(icon) => {

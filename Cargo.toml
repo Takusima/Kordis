@@ -1,11 +1,11 @@
 [package]
-name = "litecord"
+name = "kordis"
 version = "1.4.0-beta"
 edition = "2021"
-description = "Ultra-lightweight, high-performance native Discord client in Rust with custom speech ducking"
-authors = ["Litecord Project"]
+description = "Kordis: ultra-lightweight, high-performance native Discord client in Rust"
+authors = ["Kordis Project"]
 license = "MIT"
-repository = "https://github.com/Ak4ai/Litecord"
+repository = "https://github.com/Takusima/Kordis"
 readme = "README.md"
 
 [features]
@@ -60,7 +60,7 @@ symphonia-core = "0.5"
 symphonia-codec-aac = "0.5"
 
 [[bin]]
-name = "litecord"
+name = "kordis"
 path = "src/main.rs"
 
 [[bin]]

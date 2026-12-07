@@ -112,7 +112,7 @@ export struct AccountItem {
 
 
 export component AppWindow inherits Window {
-    title: "Litecord - Ultra-Lightweight Discord Client";
+    title: "Kordis - Ultra-Lightweight Discord Client";
     icon: @image-url("../assets/app_icon.png");
     no-frame: true;
     preferred-width: 980px;
@@ -416,7 +416,7 @@ export component AppWindow inherits Window {
 
     // Translations (i18n)
     in-out property <string> current_language_code: "auto";
-    in-out property <string> tr_login_title: "Sign in to Litecord";
+    in-out property <string> tr_login_title: "Sign in to Kordis";
     in-out property <string> tr_login_desc: "Enter your Discord User Token for direct connection to Gateway v9.\n(Estimated RAM usage ~15MB)";
     in-out property <string> tr_login_placeholder: "Paste your Discord User Token here...";
     in-out property <string> tr_login_btn_connect: "Connect to Gateway";
@@ -466,7 +466,7 @@ export component AppWindow inherits Window {
     in-out property <string> tr_keybind_btn_record: "Record Keybind";
     in-out property <string> tr_keybind_btn_clear: "Disable";
     in-out property <string> tr_keybind_guide_title: "Global Shortcuts";
-    in-out property <string> tr_keybind_guide_desc: "Keybinds work seamlessly across all applications and games, even when Litecord is in background.";
+    in-out property <string> tr_keybind_guide_desc: "Keybinds work seamlessly across all applications and games, even when Kordis is in background.";
     in-out property <string> keybind_mute_str: "Ctrl+Shift+M";
     in-out property <string> keybind_deafen_str: "Ctrl+Shift+D";
     in-out property <int> recording_keybind_for: 0;
@@ -673,7 +673,7 @@ export component AppWindow inherits Window {
     in property <[image]> channel_emoji_pool: [];
     in property <[string]> avatar_pool_urls: [];
     in-out property <[ChatMessage]> messages: [
-        { author: "Litecord System", show_header: true, timestamp: Tr.now_label, content: Tr.welcome_msg }
+        { author: "Kordis System", show_header: true, timestamp: Tr.now_label, content: Tr.welcome_msg }
     ];
 
     VerticalBox {
@@ -4243,7 +4243,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 Text {
-                                    text: "Litecord " + root.update_version;
+                                    text: "Kordis " + root.update_version;
                                     color: AppTheme.success;
                                     font-size: TypeScale.body;
                                     font-weight: 600;
@@ -4911,10 +4911,10 @@ export component AppWindow inherits Window {
                                                     HorizontalLayout {
                                                         alignment: center;
                                                         Image {
-                                                            source: win.has_icon ? win.icon_image : (win.app_name == "Litecord" ? @image-url("../assets/app_icon.png") : (win.app_name == "Google Chrome" ? @image-url("../assets/globe.svg") : @image-url("../assets/window.svg")));
+                                                            source: win.has_icon ? win.icon_image : (win.app_name == "Kordis" ? @image-url("../assets/app_icon.png") : (win.app_name == "Google Chrome" ? @image-url("../assets/globe.svg") : @image-url("../assets/window.svg")));
                                                             width: 28px;
                                                             height: 28px;
-                                                            colorize: win.has_icon || win.app_name == "Litecord" ? transparent : (root.stream_selected_source_index == idx ? AppTheme.accent : AppTheme.text-subtle);
+                                                            colorize: win.has_icon || win.app_name == "Kordis" ? transparent : (root.stream_selected_source_index == idx ? AppTheme.accent : AppTheme.text-subtle);
                                                             image-fit: contain;
                                                         }
                                                     }
@@ -5804,7 +5804,7 @@ export component AppWindow inherits Window {
             }
         }
     }
-    // Image viewer follows the same modal surfaces, spacing and typography as Litecord.
+    // Image viewer follows the same modal surfaces, spacing and typography as Kordis.
     if root.image_viewer_open : Rectangle {
         y: 32px;
         width: 100%;

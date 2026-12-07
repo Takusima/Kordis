@@ -1,14 +1,14 @@
 # Code provenance
 
-This document records the origin of code and third-party components used by Litecord.
-It distinguishes upstream project code, local changes, vendored upstream source, and package dependencies.
+This document records the origin of code and third-party components used by Kordis.
+It distinguishes upstream project code, local changes, vendored upstream source, and package dependencies. Kordis is the product name used by this repository; the original Litecord source project remains credited below and its MIT license notices are retained.
 
 ## Project code
 
 | Area | Origin | Notes |
 |---|---|---|
-| Application baseline | [Ak4ai/Litecord](https://github.com/Ak4ai/Litecord) | The repository's `Cargo.toml` identifies this as the upstream project. Existing application code is maintained in this repository; changes made on this branch are local Litecord changes. |
-| Rust application logic | This repository | New Rust code and edits are authored for Litecord unless a source is explicitly identified below. |
+| Application baseline | [Ak4ai/Litecord](https://github.com/Ak4ai/Litecord) | The repository's `Cargo.toml` identifies this as the upstream project. Existing application code is maintained in this repository; changes made on this branch are local Kordis changes. |
+| Rust application logic | This repository | New Rust code and edits are authored for Kordis unless a source is explicitly identified below. |
 | UI definitions | This repository, using [Slint](https://slint.dev/) | The UI is written in Slint and connected to the Rust backend. Slint files are not a separate web application. |
 
 ## Vendored source
@@ -48,7 +48,7 @@ The following feature work is local to this repository and is not copied from an
 - Local avatar override and reset, stored separately from the Discord account avatar.
 - Inline embed poster thumbnails using the existing attachment preview path.
 - Reaction model/UI integration and Gateway reaction event handling.
-- Image viewer integration in the existing Litecord window.
+- Image viewer integration in the existing Kordis window.
 - Attachment refresh batching and scroll-position preservation.
 
 When a future change incorporates code from another repository, record the exact upstream URL, commit or release, file/path, license, and the local modifications here before merging it.
@@ -57,5 +57,5 @@ When a future change incorporates code from another repository, record the exact
 
 - Keep `Cargo.lock` committed so dependency resolution is reproducible.
 - Check licenses for both direct and transitive dependencies before redistribution.
-- Do not describe a third-party dependency as original Litecord code.
+- Do not describe a third-party dependency as original Kordis code.
 - Prefer small, traceable changes and retain upstream attribution and license notices in vendored source.

@@ -26,7 +26,7 @@ jobs:
           shared-key: "windows-2022-ci"
 
       - name: Cargo check
-        run: cargo check --bin litecord
+        run: cargo check --bin kordis
 
       - name: Unit tests
-        run: cargo test --bin litecord
+        run: cargo test --bin kordis

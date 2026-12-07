@@ -1,4 +1,4 @@
-//! The one place that says how Litecord identifies itself to Discord.
+//! The one place that says how Kordis identifies itself to Discord.
 //!
 //! The REST client, the Gateway IDENTIFY payload and the QR login used to carry
 //! three different descriptions (an Electron desktop user agent on REST, Chrome
@@ -19,7 +19,7 @@
 //! they are not required, and a made-up value would be worse than none.
 //!
 //! Maintenance: `CHROME_VERSION` and `CLIENT_BUILD_NUMBER` are the only values
-//! that age. Refreshing them when cutting a Litecord release is enough.
+//! that age. Refreshing them when cutting a Kordis release is enough.
 
 use base64::Engine;
 use serde_json::{json, Value};

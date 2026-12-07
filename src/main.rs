@@ -215,7 +215,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     #[cfg(all(unix, not(target_vendor = "apple")))]
-    let _ = i_slint_backend_winit::set_xdg_app_id("litecord");
+    let _ = i_slint_backend_winit::set_xdg_app_id("kordis");
 
     let _ = rayon::ThreadPoolBuilder::new()
         .num_threads(4)
@@ -263,7 +263,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     utils::timer_resolution::start_timer_resolution_governor();
 
     info!("==================================================================");
-    info!("🚀 LITECORD INICIADO | VERSÃO: v{} ({})", env!("CARGO_PKG_VERSION"), env!("LITECORD_GIT_HASH"));
+    info!("🚀 KORDIS INICIADO | VERSÃO: v{} ({})", env!("CARGO_PKG_VERSION"), env!("KORDIS_GIT_HASH"));
     info!("==================================================================");
 
     // Renderer: software unless the user turned on GPU rendering (an explicit
@@ -374,7 +374,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let popout_hwnd_store: Arc<Mutex<Option<isize>>> = Arc::new(Mutex::new(None));
 
     // Tell the stream decoder whether any window can show a stream, so nothing is decoded
-    // while Litecord sits minimized behind a game. Minimizing and restoring arrive as
+    // while Kordis sits minimized behind a game. Minimizing and restoring arrive as
     // resizes (on Windows a minimized window reports a small caption-sized area).
     {
         use i_slint_backend_winit::{EventResult, WinitWindowAccessor};
@@ -3219,7 +3219,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut current_msgs: Vec<ChatMessage> = ui.get_messages().iter().collect();
                 current_msgs.push(ChatMessage {
                     id: "".into(),
-                    author: "Litecord Voice".into(),
+                    author: "Kordis Voice".into(),
                     content: crate::utils::i18n_ui::en_pt("🔴 Disconnected from the voice channel.", "🔴 Desconectado da sala de voz.").into(),
                     commands: slint::ModelRc::default(),
                     content_lines: slint::ModelRc::default(),
@@ -3456,7 +3456,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let app_w_fail = app_weak_update_acc.clone();
             tokio::spawn(async move {
                 if let Err(e) = updater::download_and_install_update(rel.download_url, prog_tx).await {
-                    error!("Erro ao atualizar Litecord: {}", e);
+                    error!("Erro ao atualizar Kordis: {}", e);
                     let app_w = app_w_fail.clone();
                     let err_msg = format!("{}: {}", crate::utils::i18n_ui::en_pt("Update failed", "Falha na atualização"), e);
                     let _ = slint::invoke_from_event_loop(move || {
@@ -4561,7 +4561,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut current_msgs: Vec<ChatMessage> = ui.get_messages().iter().collect();
                 current_msgs.push(ChatMessage {
                     id: "".into(),
-                    author: "Litecord Voice".into(),
+                    author: "Kordis Voice".into(),
                     content: format!("🔊 Entrou no canal de voz: {}", ch_name).into(),
                     commands: slint::ModelRc::default(),
                     content_lines: slint::ModelRc::default(),

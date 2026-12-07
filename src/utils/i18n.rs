@@ -118,7 +118,7 @@ pub struct Translations {
 }
 
 pub const EN_TRANSLATIONS: Translations = Translations {
-    login_title: "Sign in to Litecord",
+    login_title: "Sign in to Kordis",
     login_desc: "Enter your Discord User Token for direct connection to Gateway v9.\n(Estimated RAM usage ~15MB)",
     login_placeholder: "Paste your Discord User Token here...",
     login_btn_connect: "Connect to Gateway",
@@ -165,11 +165,11 @@ pub const EN_TRANSLATIONS: Translations = Translations {
     keybind_btn_record: "Record Keybind",
     keybind_btn_clear: "Disable",
     keybind_guide_title: "Global Shortcuts",
-    keybind_guide_desc: "Keybinds work seamlessly across all applications and games, even when Litecord is in background.",
+    keybind_guide_desc: "Keybinds work seamlessly across all applications and games, even when Kordis is in background.",
 };
 
 pub const PT_TRANSLATIONS: Translations = Translations {
-    login_title: "Entrar no Litecord",
+    login_title: "Entrar no Kordis",
     login_desc: "Insira seu Discord User Token para conexão direta à Gateway v9.\n(Consumo de RAM estimado em ~15MB)",
     login_placeholder: "Cole seu Discord User Token aqui...",
     login_btn_connect: "Conectar à Gateway",
@@ -216,11 +216,11 @@ pub const PT_TRANSLATIONS: Translations = Translations {
     keybind_btn_record: "Gravar Atalho",
     keybind_btn_clear: "Desativar",
     keybind_guide_title: "Atalhos Globais",
-    keybind_guide_desc: "Os atalhos funcionam em qualquer janela ou jogo em tela cheia, mesmo com o Litecord minimizado.",
+    keybind_guide_desc: "Os atalhos funcionam em qualquer janela ou jogo em tela cheia, mesmo com o Kordis minimizado.",
 };
 
 pub const ES_TRANSLATIONS: Translations = Translations {
-    login_title: "Iniciar sesión en Litecord",
+    login_title: "Iniciar sesión en Kordis",
     login_desc: "Introduce tu Discord User Token para conexión directa a Gateway v9.\n(Consumo de RAM estimado en ~15MB)",
     login_placeholder: "Pega tu Discord User Token aquí...",
     login_btn_connect: "Conectar a la Gateway",
@@ -267,11 +267,11 @@ pub const ES_TRANSLATIONS: Translations = Translations {
     keybind_btn_record: "Grabar Atajo",
     keybind_btn_clear: "Desactivar",
     keybind_guide_title: "Atajos Globales",
-    keybind_guide_desc: "Los atajos funcionan en cualquier ventana o juego a pantalla completa, incluso con Litecord minimizado.",
+    keybind_guide_desc: "Los atajos funcionan en cualquier ventana o juego a pantalla completa, incluso con Kordis minimizado.",
 };
 
 pub const DE_TRANSLATIONS: Translations = Translations {
-    login_title: "Bei Litecord anmelden",
+    login_title: "Bei Kordis anmelden",
     login_desc: "Gib deinen Discord User Token für direkte Gateway v9 Verbindung ein.\n(Geschätzter RAM-Verbrauch ~15MB)",
     login_placeholder: "Discord User Token hier einfügen...",
     login_btn_connect: "Mit Gateway verbinden",
@@ -322,7 +322,7 @@ pub const DE_TRANSLATIONS: Translations = Translations {
 };
 
 pub const FR_TRANSLATIONS: Translations = Translations {
-    login_title: "Connexion à Litecord",
+    login_title: "Connexion à Kordis",
     login_desc: "Entrez votre Discord User Token pour connexion directe à Gateway v9.\n(RAM estimée ~15Mo)",
     login_placeholder: "Collez votre token Discord ici...",
     login_btn_connect: "Se connecter à la Gateway",
@@ -373,7 +373,7 @@ pub const FR_TRANSLATIONS: Translations = Translations {
 };
 
 pub const RU_TRANSLATIONS: Translations = Translations {
-    login_title: "Вход в Litecord",
+    login_title: "Вход в Kordis",
     login_desc: "Введите Discord User Token для подключения к Gateway v9.\n(Потребление ОЗУ ~15МБ)",
     login_placeholder: "Вставьте токен Discord сюда...",
     login_btn_connect: "Подключиться к Gateway",
@@ -424,7 +424,7 @@ pub const RU_TRANSLATIONS: Translations = Translations {
 };
 
 pub const JA_TRANSLATIONS: Translations = Translations {
-    login_title: "Litecord にログイン",
+    login_title: "Kordis にログイン",
     login_desc: "Gateway v9 に接続するために Discord ユーザートークンを入力してください。\n(推定RAM使用量: 約15MB)",
     login_placeholder: "Discord トークンをここに貼り付け...",
     login_btn_connect: "Gateway に接続",

@@ -170,7 +170,7 @@ export component SettingsView inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Text {
-                        text: "Litecord " + root.app_version;
+                        text: "Kordis " + root.app_version;
                         color: AppTheme.text-muted;
                         font-size: TypeScale.caption;
                         vertical-alignment: center;
@@ -533,7 +533,7 @@ export component SettingsView inherits Rectangle {
                                 }
                                 SettingsRow {
                                     title: "Accent color";
-                                    desc: "Choose the highlight color used throughout Litecord.";
+                                    desc: "Choose the highlight color used throughout Kordis.";
                                     OptionSelect {
                                         options: root.accent_color_options;
                                         selected-id: root.selected_accent_color;
@@ -593,7 +593,7 @@ export component SettingsView inherits Rectangle {
                                 }
                                 SettingsRow {
                                     title: "Local avatar";
-                                    desc: "Only changes how your profile appears in this Litecord installation.";
+                                    desc: "Only changes how your profile appears in this Kordis installation.";
                                     HorizontalLayout {
                                         spacing: 6px;
                                         SettingsButton {
@@ -765,7 +765,7 @@ export component SettingsView inherits Rectangle {
                                     padding: 16px;
                                     spacing: 10px;
                                     SettingsRow {
-                                        title: "Litecord " + root.app_version;
+                                        title: "Kordis " + root.app_version;
                                         desc: Tr.release_channel_desc;
                                         SettingsButton {
                                             text: root.is_checking_update ? Tr.checking : Tr.check_updates;

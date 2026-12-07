@@ -1,41 +1,41 @@
 <div align="center">
 
-# Litecord 🚀
+# Kordis 🚀
 ### Cliente Nativo do Discord Ultra-Leve e de Alta Performance para Gamers
 
-[![Website](https://img.shields.io/badge/Website-ak4ai.github.io%2FLitecord-5865F2.svg?style=flat-square&logo=googlechrome&logoColor=white)](https://ak4ai.github.io/Litecord/)
-[![GitHub Release](https://img.shields.io/github/v/release/Ak4ai/Litecord?style=flat-square&color=blueviolet)](https://github.com/Ak4ai/Litecord/releases)
-[![CI Verification](https://github.com/Ak4ai/Litecord/actions/workflows/ci.yml/badge.svg)](https://github.com/Ak4ai/Litecord/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/badge/Website-ak4ai.github.io%2FKordis-5865F2.svg?style=flat-square&logo=googlechrome&logoColor=white)](https://github.com/Takusima/Kordis)
+[![GitHub Release](https://img.shields.io/github/v/release/Ak4ai/Kordis?style=flat-square&color=blueviolet)](https://github.com/Takusima/Kordis/releases)
+[![CI Verification](https://github.com/Takusima/Kordis/actions/workflows/ci.yml/badge.svg)](https://github.com/Takusima/Kordis/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Linguagem-Rust_2021-orange.svg?style=flat-square&logo=rust)](https://www.rust-lang.org/)
 [![GUI](https://img.shields.io/badge/GUI-Slint_1.9-blue.svg?style=flat-square)](https://slint.dev/)
 [![Segurança](https://img.shields.io/badge/Seguran%C3%A7a-AES--256--GCM_%7C_DPAPI_%7C_DAVE_E2EE-blueviolet.svg?style=flat-square)](SECURITY.md)
 [![Licença: MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 <p align="center">
-  <b>Litecord</b> é um cliente desktop nativo para Discord criado do zero em <b>Rust</b> e <b>Slint</b> para <b>gamers, streamers e jogadores competitivos</b>. Rodando com <b>&lt; 0.1% de CPU</b> e <b>~10 MB de RAM na bandeja</b>, ele elimina micro-travamentos e não perde nenhum FPS enquanto entrega <b>Transmissão Full HD 1080p 60 FPS</b>, <b>Prioridade de Fala / Ducking Inteligente</b>, <b>Janelas Flutuantes (PiP)</b>, <b>Login via QR Code</b> e <b>Comandos Slash Inteligentes</b>.
+  <b>Kordis</b> é um cliente desktop nativo para Discord criado do zero em <b>Rust</b> e <b>Slint</b> para <b>gamers, streamers e jogadores competitivos</b>. Rodando com <b>&lt; 0.1% de CPU</b> e <b>~10 MB de RAM na bandeja</b>, ele elimina micro-travamentos e não perde nenhum FPS enquanto entrega <b>Transmissão Full HD 1080p 60 FPS</b>, <b>Prioridade de Fala / Ducking Inteligente</b>, <b>Janelas Flutuantes (PiP)</b>, <b>Login via QR Code</b> e <b>Comandos Slash Inteligentes</b>.
 </p>
 
-[🌐 Site Oficial](https://ak4ai.github.io/Litecord/) • [📚 Docs & Wiki](docs/README.md) • [📦 Downloads](#-downloads--instalação) • [🎮 Recursos](#-por-que-gamers-usam-o-litecord) • [⚡ Benchmarks](#-benchmarks-vs-discord-oficial) • [🛡️ Segurança](#-segurança-e-privacidade) • [🛠️ Compilar do Código](#-compilando-do-código-fonte)
+[🌐 Site Oficial](https://github.com/Takusima/Kordis) • [📚 Docs & Wiki](docs/README.md) • [📦 Downloads](#-downloads--instalação) • [🎮 Recursos](#-por-que-gamers-usam-o-litecord) • [⚡ Benchmarks](#-benchmarks-vs-discord-oficial) • [🛡️ Segurança](#-segurança-e-privacidade) • [🛠️ Compilar do Código](#-compilando-do-código-fonte)
 
 <br/>
 
-<img src="assets/demo_preview.gif" alt="Interface Nativa do Litecord" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
+<img src="assets/demo_preview.gif" alt="Interface Nativa do Kordis" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
 
 <br/><br/>
 
-<img src="assets/promo_preview_pt.gif" alt="Promo do Litecord: ultraleve, P2P e seguro" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
+<img src="assets/promo_preview_pt.gif" alt="Promo do Kordis: ultraleve, P2P e seguro" width="760px" style="border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
 
 </div>
 
 ---
 
-## 🎮 Por que Gamers usam o Litecord
+## 🎮 Por que Gamers usam o Kordis
 
 - 🏆 **Zero Quedas de FPS e Sem Micro-Gaguejos**: Libera os núcleos da CPU antes devorados pelo Chromium/Electron, elevando o 1% low FPS em jogos competitivos (*CS2, Valorant, Warzone, Apex Legends, Fortnite, League of Legends*).
 - 📺 **Transmissão Full HD 1080p 60 FPS pela GPU**: A tela capturada não sai da GPU: ela é redimensionada, convertida e codificada lá (NVENC, Quick Sync ou AMF), e a GPU de quem assiste decodifica e desenha direto na janela. Transmitir 1080p60 custa ~13% de um núcleo da CPU e assistir ~8%.
-- 🤝 **Go Live com o Discord Oficial**: Quem usa o Discord oficial (PC, web ou celular) assiste a sua transmissão pelo Go Live do próprio Discord, com som, e você assiste a deles dentro do Litecord. Sem Nitro, fica no limite grátis do Discord (720p 30 FPS), a menos que você desbloqueie nas Configurações.
+- 🤝 **Go Live com o Discord Oficial**: Quem usa o Discord oficial (PC, web ou celular) assiste a sua transmissão pelo Go Live do próprio Discord, com som, e você assiste a deles dentro do Kordis. Sem Nitro, fica no limite grátis do Discord (720p 30 FPS), a menos que você desbloqueie nas Configurações.
 - 👀 **Assistir sob Demanda**: Uma transmissão nova aparece como AO VIVO com o botão **Assistir**, como no Discord. Nada é enviado a quem não está assistindo, e sem espectadores quem transmite nem codifica.
-- 🌍 **Compartilhar num Navegador**: Mande a sua transmissão para até três amigos que não têm o Litecord, por um link que abre no Chrome, Edge ou Firefox, sem login.
+- 🌍 **Compartilhar num Navegador**: Mande a sua transmissão para até três amigos que não têm o Kordis, por um link que abre no Chrome, Edge ou Firefox, sem login.
 - 👑 **Prioridade de Fala e Ducking para Capitães/IGL**: Defina prioridades (`[ - ] P:2 [ + ]`) para que chamadas táticas em momentos clutch atenuem automaticamente o áudio de bots de música e conversa de fundo.
 - 🪟 **Janela Flutuante Desanexada (PiP)**: Desanexe transmissões em uma janela flutuante com pin para fixar no topo, controles responsivos e modo fantasma clique-através.
 - 🌐 **Suporte Nativo a Proxy & Bypass de Censura**: Roteamento integrado por Proxy HTTP/HTTPS, SOCKS5 (Tor, Shadowsocks, V2Ray) e Proxy do Sistema, com teste de ping/latência e diagnóstico inteligente de falhas.
@@ -43,7 +43,7 @@
 - 🔒 **Cofres Criptografados & Múltiplas Contas**: Credenciais protegidas por **AES-256-GCM** no Linux e **DPAPI** no Windows, com troca instantânea entre múltiplas contas.
 - ⌨️ **Comandos Slash Inteligentes**: Autocomplete em tempo real para bots (`/play`, `/skip`, etc.) com navegação por teclado e chips interativos.
 - 🖥️ **Interface desenhada pela CPU por padrão**: a interface é desenhada pela CPU, então nenhum contexto de GPU nem threads do driver de vídeo ficam ao lado do seu jogo, e na bandeja o app acorda menos de uma vez por segundo. A renderização pela GPU fica a um clique em Configurações → Vídeo e Interface.
-- 📊 **Monitor de Hardware em Tempo Real**: Mostra o uso de CPU do app, RAM física em MB e GPU no HUD da barra superior, com atualização ao vivo na Barra de Tarefas do Windows (`Litecord - x%/ymb`) e tooltip na bandeja.
+- 📊 **Monitor de Hardware em Tempo Real**: Mostra o uso de CPU do app, RAM física em MB e GPU no HUD da barra superior, com atualização ao vivo na Barra de Tarefas do Windows (`Kordis - x%/ymb`) e tooltip na bandeja.
 - 🔊 **Troca Dinâmica de Dispositivo de Saída**: Alterne entre fones de ouvido e caixas de som no meio de chamadas ativas instantaneamente, sem sair da sala de voz nem reiniciar a aplicação.
 - 🎯 **Escolha da GPU e Codificação por Hardware**: O modo automático usa a GPU ligada à tela capturada (no notebook, a dedicada fica livre para o jogo), ou escolha Intel, NVIDIA, AMD ou CPU (OpenH264) nas Configurações, que também mostram a placa e o método realmente usados.
 - 🖱️ **Botões do Mouse como Atalho**: Mute e ensurdeça com o botão lateral, do meio ou direito do mouse. Só com atalhos de teclado, a escuta de atalhos dorme até uma tecla ser apertada.
@@ -53,7 +53,6 @@
 - 🎨 **Tema Claro e Escuro com Preferência Persistente**: Novo tema claro opcional para leitura confortável em ambientes claros, com tokens de cores semânticos no Slint (`AppTheme`).
 - 👥 **Visualização de Participantes em Salas de Voz**: Veja quem está dentro de cada canal de voz antes de entrar, com avatares de iniciais, conexão em 1 clique e detecção de presença.
 - 🛡️ **Filtro Inteligente de Permissões de Canal**: Calcula a hierarquia `VIEW_CHANNEL` do Discord para ocultar canais bloqueados e categorias vazias, mantendo a lista limpa.
-- 🐧 **AppImage Universal AnyLinux**: Pacote Linux verdadeiramente portátil e independente de distribuição (`Litecord-x86_64.AppImage`), empacotado com todas as dependências (`libxdo.so.3`, `libayatana-appindicator3`, etc.), funcionando direto no Ubuntu, Debian, Fedora, Arch Linux, Void, etc.
 - ⚙️ **Configurações Acessíveis em Qualquer Lugar**: Ícone de engrenagem na barra de título acessível a qualquer momento, inclusive na tela de login.
 - 🌐 **7 Idiomas Nativos**: Detecção automática do idioma do sistema (Português, Inglês, Espanhol, Alemão, Francês, Russo e Japonês).
 
@@ -61,7 +60,7 @@
 
 ## ⚡ Benchmarks vs Discord Oficial
 
-| Métrica | Discord Oficial (Electron) | **Litecord (Nativo Rust + Slint)** | Impacto nos Jogos |
+| Métrica | Discord Oficial (Electron) | **Kordis (Nativo Rust + Slint)** | Impacto nos Jogos |
 | :--- | :--- | :--- | :--- |
 | **Uso de CPU em Espera** | 1.5% - 4.5% | **0.00% - 0.02% (DeepSleep: 0.0%)** | 🚀 **150x mais leve em CPU** |
 | **CPU em Canal de Voz** | 4.0% - 8.0% | **~0.1% - 0.3%** | ⚡ **Zero travamentos no jogo** |
@@ -77,22 +76,11 @@
 
 ## 📦 Downloads & Instalação
 
-### 🪟 Windows (10 / 11 x64)
-- **Instalador Oficial (Beta 1.4.0)**: Baixe o `Litecord-Setup-x64.exe` na [Página de Releases](https://github.com/Ak4ai/Litecord/releases).
-- **Versão Portátil (Beta 1.4.0)**: Baixe o `litecord-windows-x64-portable.zip`, extraia e execute `litecord.exe` direto.
+### 🪟 Windows 10 x64
+- **Instalador Oficial (Beta 1.4.0)**: Baixe o `Kordis-Setup-x64.exe` na [Página de Releases](https://github.com/Takusima/Kordis/releases).
+- **Versão Portátil (Beta 1.4.0)**: Baixe o `Kordis-windows-x64-portable.zip`, extraia e execute `Kordis.exe` direto.
 
-### 🐧 Linux
-- **AppImage Universal AnyLinux (Recomendado - Beta 1.4.0)**: Baixe `Litecord-x86_64.AppImage`, dê permissão de execução (`chmod +x Litecord-x86_64.AppImage`) e execute (`./Litecord-x86_64.AppImage`). Funciona em qualquer distro!
-- **Instalação Rápida em 1 Comando**:
-```bash
-curl -sSL https://raw.githubusercontent.com/Ak4ai/Litecord/main/install.sh | bash
-```
-
-Para desinstalar (ele pergunta se também apaga as configurações e as contas salvas):
-
-```bash
-curl -sSL https://raw.githubusercontent.com/Ak4ai/Litecord/main/uninstall.sh | bash
-```
+O suporte a Linux será tratado em uma fase posterior; esta versão está focada no Windows 10.
 
 ---
 
@@ -100,14 +88,14 @@ curl -sSL https://raw.githubusercontent.com/Ak4ai/Litecord/main/uninstall.sh | b
 
 ```bash
 # Clone o repositório
-git clone https://github.com/Ak4ai/Litecord.git
-cd Litecord
+git clone https://github.com/Takusima/Kordis.git
+cd Kordis
 
 # Modo de desenvolvimento
 cargo run
 
 # Compilar versão final ultra-otimizada
-cargo build --release --bin litecord
+cargo build --release --bin kordis
 ```
 
 ---
@@ -115,10 +103,10 @@ cargo build --release --bin litecord
 ## 📂 Arquitetura do Projeto
 
 ```text
-Litecord/
+Kordis/
 ├── assets/                   # Ícones vetoriais SVG, assets visuais e branding
 ├── docs/                     # Especificações técnicas, auditorias e espelho da Wiki
-│   └── wiki/                 # Artigos completos da Wiki oficial do Litecord
+│   └── wiki/                 # Artigos completos da Wiki oficial do Kordis
 ├── src/                      # Código-fonte nativo em Rust
 │   ├── audio/                # Motor de áudio CPAL, efeitos sonoros e loopback
 │   ├── auth/                 # Cofre multi-contas (Windows DPAPI / Linux AES-GCM) e QR Auth

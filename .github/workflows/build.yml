@@ -1,4 +1,4 @@
-name: Build & Release Litecord (Windows)
+name: Build & Release Kordis (Windows)
 
 on:
   push:
@@ -46,9 +46,9 @@ jobs:
         shell: pwsh
         run: |
           if (![string]::IsNullOrWhiteSpace($env:CARGO_FEATURES)) {
-            cargo build --release --bin litecord --features $env:CARGO_FEATURES
+            cargo build --release --bin kordis --features $env:CARGO_FEATURES
           } else {
-            cargo build --release --bin litecord
+            cargo build --release --bin kordis
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -56,9 +56,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force package_portable | Out-Null
-          Copy-Item target/release/litecord.exe package_portable/
+          Copy-Item target/release/kordis.exe package_portable/
           Copy-Item README.md package_portable/ -ErrorAction SilentlyContinue
-          Compress-Archive -Path package_portable/* -DestinationPath litecord-windows-x64-portable.zip -Force
+          Compress-Archive -Path package_portable/* -DestinationPath Kordis-windows-x64-portable.zip -Force
 
       - name: Install Inno Setup
         shell: pwsh
@@ -76,15 +76,15 @@ jobs:
       - name: Upload Windows Portable Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: litecord-windows-x64-portable
-          path: litecord-windows-x64-portable.zip
+          name: Kordis-windows-x64-portable
+          path: Kordis-windows-x64-portable.zip
           if-no-files-found: error
 
       - name: Upload Windows Setup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Litecord-Setup-x64
-          path: target/installer/Litecord-Setup-x64.exe
+          name: Kordis-Setup-x64
+          path: target/installer/Kordis-Setup-x64.exe
           if-no-files-found: error
 
   publish-release:
@@ -135,11 +135,11 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.version.outputs.version) }}
-          name: "Litecord v${{ steps.version.outputs.version }} (Windows)"
+          name: "Kordis v${{ steps.version.outputs.version }} (Windows)"
           body_path: release-notes.md
           files: |
-            release-artifacts/litecord-windows-x64-portable/litecord-windows-x64-portable.zip
-            release-artifacts/Litecord-Setup-x64/Litecord-Setup-x64.exe
+            release-artifacts/Kordis-windows-x64-portable/Kordis-windows-x64-portable.zip
+            release-artifacts/Kordis-Setup-x64/Kordis-Setup-x64.exe
           generate_release_notes: false
           append_body: false
           draft: false

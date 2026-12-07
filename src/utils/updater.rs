@@ -3,10 +3,10 @@ use tokio::sync::mpsc;
 use log::info;
 use serde::{Deserialize, Serialize};
 
-const REPO_OWNER: &str = "Ak4ai";
+const REPO_OWNER: &str = "Takusima";
 /// The experimental macOS build in each release (Apple Silicon).
-const MACOS_ASSET: &str = "Litecord-macOS-arm64-experimental.zip";
-const REPO_NAME: &str = "Litecord";
+const MACOS_ASSET: &str = "Kordis-macOS-arm64-experimental.zip";
+const REPO_NAME: &str = "Kordis";
 const CONFIG_FILE: &str = ".litecord_updater_config.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,8 +76,8 @@ pub enum VersionComparisonStatus {
 /// Returns the formatted local version string (e.g. "v0.3.8 (0a21d14)" or "v0.3.8 (0a21d14-modified)")
 pub fn get_local_version_string() -> String {
     let base_ver = env!("CARGO_PKG_VERSION");
-    let git_hash = env!("LITECORD_GIT_HASH");
-    let is_dirty = env!("LITECORD_GIT_DIRTY") == "true";
+    let git_hash = env!("KORDIS_GIT_HASH");
+    let is_dirty = env!("KORDIS_GIT_DIRTY") == "true";
 
     if is_dirty {
         format!("v{} ({}-modified)", base_ver, git_hash)
@@ -161,14 +161,14 @@ pub async fn check_for_updates_manual() -> Result<DetailedVersionInfo, String> {
 
 pub async fn check_version_status_detailed(respect_ignored: bool) -> Result<DetailedVersionInfo, String> {
     let local_version = env!("CARGO_PKG_VERSION").to_string();
-    let local_hash = env!("LITECORD_GIT_HASH").to_string();
-    let is_dirty = env!("LITECORD_GIT_DIRTY") == "true";
+    let local_hash = env!("KORDIS_GIT_HASH").to_string();
+    let is_dirty = env!("KORDIS_GIT_DIRTY") == "true";
 
     let url = format!("https://api.github.com/repos/{}/{}/releases/latest", REPO_OWNER, REPO_NAME);
     info!("🔍 Comparando versão local ({}) com a última release do GitHub...", get_local_version_string());
 
     let client = reqwest::Client::builder()
-        .user_agent("Litecord-App-Updater")
+        .user_agent("Kordis-App-Updater")
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("Erro ao inicializar cliente HTTP: {:?}", e))?;
@@ -187,11 +187,11 @@ pub async fn check_version_status_detailed(respect_ignored: bool) -> Result<Deta
     let remote_version = tag_name.trim_start_matches('v').to_string();
 
     let target_asset_name = if cfg!(target_os = "windows") {
-        "Litecord-Setup-x64.exe"
+        "Kordis-Setup-x64.exe"
     } else if cfg!(target_os = "macos") {
         MACOS_ASSET
     } else {
-        "litecord-linux-x64.tar.gz"
+        "kordis-linux-x64.tar.gz"
     };
 
     let mut download_url = String::new();
@@ -311,14 +311,14 @@ fn get_secure_update_dir() -> PathBuf {
     #[cfg(unix)]
     {
         if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-            let path = PathBuf::from(runtime_dir).join("litecord_update");
+            let path = PathBuf::from(runtime_dir).join("kordis_update");
             let _ = std::fs::create_dir_all(&path);
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700));
             return path;
         }
         if let Ok(home) = std::env::var("HOME") {
-            let path = PathBuf::from(home).join(".cache").join("litecord").join("update");
+            let path = PathBuf::from(home).join(".cache").join("kordis").join("update");
             let _ = std::fs::create_dir_all(&path);
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700));
@@ -344,7 +344,7 @@ pub async fn download_and_install_update(
         return std::process::Command::new("open").arg(page).spawn().map(|_| ()).map_err(|e| e.to_string());
     }
     info!("Iniciando download da atualização: {}", download_url);
-    if !download_url.starts_with("https://github.com/Ak4ai/Litecord/")
+    if !download_url.starts_with("https://github.com/Takusima/Kordis/")
         && !download_url.starts_with("https://objects.githubusercontent.com/")
         && !download_url.starts_with("https://github-releases.githubusercontent.com/")
     {
@@ -352,7 +352,7 @@ pub async fn download_and_install_update(
     }
 
     let client = reqwest::Client::builder()
-        .user_agent("Litecord-App-Updater")
+        .user_agent("Kordis-App-Updater")
         .build()
         .map_err(|e| format!("Erro ao criar cliente HTTP: {:?}", e))?;
 
@@ -367,7 +367,7 @@ pub async fn download_and_install_update(
     let temp_dir = get_secure_update_dir();
 
     if cfg!(target_os = "windows") {
-        let installer_path = temp_dir.join("Litecord-Update-Setup.exe");
+        let installer_path = temp_dir.join("Kordis-Update-Setup.exe");
         let mut file = tokio::fs::File::create(&installer_path).await
             .map_err(|e| format!("Falha ao criar arquivo temporário: {:?}", e))?;
 
@@ -428,7 +428,7 @@ pub async fn download_and_install_update(
 
             match res {
                 Ok(_) => {
-                    info!("Instalador agendado com sucesso. Encerrando processo do Litecord para atualização...");
+                    info!("Instalador agendado com sucesso. Encerrando processo do Kordis para atualização...");
                     unsafe {
                         windows_sys::Win32::System::Threading::TerminateProcess(
                             windows_sys::Win32::System::Threading::GetCurrentProcess(),
@@ -451,8 +451,8 @@ pub async fn download_and_install_update(
             Ok(())
         }
     } else {
-        // Linux: Download .tar.gz and extract binary to ~/.local/bin/litecord
-        let tar_path = temp_dir.join("litecord-update.tar.gz");
+        // Linux: Download .tar.gz and extract binary to ~/.local/bin/kordis
+        let tar_path = temp_dir.join("kordis-update.tar.gz");
         let mut file = tokio::fs::File::create(&tar_path).await
             .map_err(|e| format!("Falha ao criar arquivo temporário: {:?}", e))?;
 
@@ -490,7 +490,7 @@ pub async fn download_and_install_update(
         let _ = std::fs::create_dir_all(&install_bin_dir);
 
         // Extract tar.gz in temp directory
-        let extract_dir = temp_dir.join("litecord_extracted");
+        let extract_dir = temp_dir.join("kordis_extracted");
         let _ = std::fs::remove_dir_all(&extract_dir);
         let _ = std::fs::create_dir_all(&extract_dir);
 
@@ -500,8 +500,8 @@ pub async fn download_and_install_update(
 
         if let Ok(status) = extract_res {
             if status.success() {
-                let new_bin = extract_dir.join("litecord");
-                let target_bin = install_bin_dir.join("litecord");
+                let new_bin = extract_dir.join("kordis");
+                let target_bin = install_bin_dir.join("kordis");
                 if new_bin.exists() {
                     #[cfg(unix)]
                     {
@@ -511,7 +511,7 @@ pub async fn download_and_install_update(
 
                     // On Linux/Unix, replacing a running binary in-place with fs::copy fails with ETXTBSY (Text file busy).
                     // We write to a temporary file in the same directory and use atomic rename (or remove_file + copy).
-                    let temp_target = install_bin_dir.join(format!(".litecord_update_{}", std::process::id()));
+                    let temp_target = install_bin_dir.join(format!(".kordis_update_{}", std::process::id()));
                     let mut updated = false;
                     if let Ok(_) = std::fs::copy(&new_bin, &temp_target) {
                         #[cfg(unix)]
@@ -542,7 +542,7 @@ pub async fn download_and_install_update(
                         if curr_exe.exists() {
                             if curr_exe != target_bin {
                                 if let Some(parent) = curr_exe.parent() {
-                                    let curr_temp = parent.join(format!(".litecord_currexe_update_{}", std::process::id()));
+                                    let curr_temp = parent.join(format!(".kordis_currexe_update_{}", std::process::id()));
                                     if let Ok(_) = std::fs::copy(&new_bin, &curr_temp) {
                                         #[cfg(unix)]
                                         {
@@ -563,9 +563,9 @@ pub async fn download_and_install_update(
                     // Update desktop icon if packaged in archive
                     let new_icon = extract_dir.join("assets/app_icon.png");
                     if new_icon.exists() {
-                        let icon_512 = PathBuf::from(&home).join(".local/share/icons/hicolor/512x512/apps/litecord.png");
-                        let icon_256 = PathBuf::from(&home).join(".local/share/icons/hicolor/256x256/apps/litecord.png");
-                        let icon_pix = PathBuf::from(&home).join(".local/share/pixmaps/litecord.png");
+                        let icon_512 = PathBuf::from(&home).join(".local/share/icons/hicolor/512x512/apps/kordis.png");
+                        let icon_256 = PathBuf::from(&home).join(".local/share/icons/hicolor/256x256/apps/kordis.png");
+                        let icon_pix = PathBuf::from(&home).join(".local/share/pixmaps/kordis.png");
                         let _ = std::fs::create_dir_all(icon_512.parent().unwrap());
                         let _ = std::fs::create_dir_all(icon_256.parent().unwrap());
                         let _ = std::fs::create_dir_all(icon_pix.parent().unwrap());
@@ -574,7 +574,7 @@ pub async fn download_and_install_update(
                         let _ = std::fs::copy(&new_icon, &icon_pix);
                     }
 
-                    info!("✅ Litecord atualizado com sucesso em {:?}! Reiniciando...", bin_to_spawn);
+                    info!("✅ Kordis atualizado com sucesso em {:?}! Reiniciando...", bin_to_spawn);
                     let _ = std::process::Command::new(&bin_to_spawn).spawn();
                     std::process::exit(0);
                 }
