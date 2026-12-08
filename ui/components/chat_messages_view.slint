@@ -140,6 +140,7 @@ export component ChatMessagesView inherits Rectangle {
     in-out property <string> tr_replying_to: "Replying to ";
     in-out property <length> scroll_y: 0px;
     in-out property <int> scroll_trigger: 0;
+    in property <int> preserve_scroll_trigger: 0;
     property <length> prepend_previous_content_height: 0px;
     property <length> prepend_previous_scroll_y: 0px;
     property <bool> preserve_scroll_after_prepend: false;
@@ -169,6 +170,10 @@ export component ChatMessagesView inherits Rectangle {
 
     changed scroll_trigger => {
         root.scroll_to_bottom();
+    }
+
+    changed preserve_scroll_trigger => {
+        root.preserve_scroll_on_prepend();
     }
 
     public function scroll_to_bottom() {
@@ -315,9 +320,6 @@ export component ChatMessagesView inherits Rectangle {
                                 self.absolute-position.x + self.mouse-x - root.absolute-position.x,
                                 self.absolute-position.y + self.mouse-y - root.absolute-position.y
                             );
-                            accept
-                        } else {
-                            reject
                         }
                     }
                 }

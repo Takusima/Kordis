@@ -361,13 +361,14 @@ export component AppWindow inherits Window {
     in-out property <bool> chat_is_at_bottom: false;
     in-out property <length> chat_scroll_y: 0px;
     in-out property <int> scroll_to_bottom_trigger: 0;
+    in-out property <int> preserve_chat_scroll_trigger: 0;
 
     public function scroll_chat_to_bottom() {
         root.scroll_to_bottom_trigger += 1;
     }
 
     public function preserve_chat_scroll_on_prepend() {
-        chat_view.preserve_scroll_on_prepend();
+        root.preserve_chat_scroll_trigger += 1;
     }
 
     changed is_voice_focused => {
@@ -2904,6 +2905,7 @@ export component AppWindow inherits Window {
                         is_loading_older_messages: root.is_loading_older_messages;
                         tr_replying_to: root.tr_replying_to;
                         scroll_trigger: root.scroll_to_bottom_trigger;
+                        preserve_scroll_trigger: root.preserve_chat_scroll_trigger;
                         scroll_y <=> root.chat_scroll_y;
                         load_older_messages => { root.load_older_messages(); }
                         open_link(url) => { root.open_link(url); }
@@ -5851,12 +5853,8 @@ export component AppWindow inherits Window {
                         root.image_viewer_context_x = min(max(14px + self.mouse-x, 8px), max(8px, parent.width - 172px));
                         root.image_viewer_context_y = min(max(44px + self.mouse-y, 48px), max(48px, parent.height - 44px));
                         root.image_viewer_context_open = true;
-                        accept
                     } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                         root.image_viewer_context_open = false;
-                        accept
-                    } else {
-                        reject
                     }
                 }
             }
