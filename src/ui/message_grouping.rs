@@ -275,29 +275,27 @@ fn parse_local_time(timestamp: &str) -> Option<DateTime<Local>> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use slint::Model;
+
+    fn message(id: &str) -> ChatMessage {
+        ChatMessage {
+            id: id.into(),
+            author_id: "1".into(),
+            author: "Ana".into(),
+            created_at: "2026-09-24T12:00:00Z".into(),
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn chat_window_drops_the_oldest_rows_and_reports_the_new_cursor() {
-        use slint::Model;
-
-        fn message(id: &str) -> ChatMessage {
-            ChatMessage {
-                id: id.into(),
-                author_id: "1".into(),
-                author: "Ana".into(),
-                created_at: "2026-09-24T12:00:00Z".into(),
-                ..Default::default()
-            }
-        }
-
         let model = slint::VecModel::from((0..10).map(|i| message(&i.to_string())).collect::<Vec<_>>());
         assert!(trim_chat_window(&model, 10).is_none(), "at the cap nothing moves");
         assert_eq!(trim_chat_window(&model, 4), Some(Some("6".to_string())));
         assert_eq!(model.row_count(), 4);
         assert_eq!(model.row_data(0).unwrap().id.as_str(), "6");
     }
-
-    use super::*;
 
     #[test]
     fn trimming_drops_oldest_messages_in_five_row_batches() {
