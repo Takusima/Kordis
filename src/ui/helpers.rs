@@ -927,6 +927,9 @@ pub async fn load_guild_command_index(
 }
 
 pub fn map_message_lines(lines: &[gateway::MessageLineData], channel_id: &str, app_weak: &slint::Weak<AppWindow>) -> slint::ModelRc<MessageLine> {
+    if lines.is_empty() {
+        return slint::ModelRc::default();
+    }
     let emoji_mgr = emoji_cache::get_emoji_cache();
     let slint_lines: Vec<MessageLine> = lines.iter().map(|line| {
         let slint_blocks: Vec<MessageBlock> = line.blocks.iter().map(|b| {
@@ -965,6 +968,9 @@ pub fn map_message_attachments(
     attachments: &[gateway::MessageAttachmentData],
     app_weak: &slint::Weak<AppWindow>,
 ) -> slint::ModelRc<MessageAttachment> {
+    if attachments.is_empty() {
+        return slint::ModelRc::default();
+    }
     let att_cache = attachment_cache::get_attachment_cache();
     let slint_atts: Vec<MessageAttachment> = attachments.iter().map(|a| {
         let (is_downloaded, full_img) = if let Some(img) = att_cache.get_full_for_ui(&a.id, &a.filename) {
@@ -1029,6 +1035,9 @@ pub fn map_message_reactions(
     channel_id: &str,
     app_weak: &slint::Weak<AppWindow>,
 ) -> slint::ModelRc<MessageReaction> {
+    if reactions.is_empty() {
+        return slint::ModelRc::default();
+    }
     let emoji_mgr = emoji_cache::get_emoji_cache();
     let slint_reactions: Vec<MessageReaction> = reactions.iter().map(|reaction| {
         let emoji_img = if !reaction.emoji_id.is_empty() {
@@ -1059,6 +1068,9 @@ pub fn map_message_buttons(
     channel_id: &str,
     app_weak: &slint::Weak<AppWindow>,
 ) -> slint::ModelRc<MessageButton> {
+    if buttons.is_empty() {
+        return slint::ModelRc::default();
+    }
     let emoji_mgr = emoji_cache::get_emoji_cache();
     let slint_buttons: Vec<MessageButton> = buttons.iter().map(|b| {
         let emoji_img = if !b.emoji_id.is_empty() {
