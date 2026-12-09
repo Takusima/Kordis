@@ -1,45 +1,23 @@
-# Security Policy & Privacy Architecture
+# Security Policy & Privacy
 
-At **Litecord**, security, privacy, and account safety are first-class engineering priorities. Litecord is designed to protect users against token exfiltration, network sniffing, and unauthorized access.
+Kordis is an unofficial desktop client for Discord. This repository continues the MIT-licensed Litecord codebase; code provenance is documented in [docs/CODE_PROVENANCE.md](docs/CODE_PROVENANCE.md).
 
----
+## Supported versions
 
-## 🛡️ Supported Versions
+Kordis is currently in beta. Security fixes are developed on the active Kordis branch. No stable release is currently published.
 
-Only the latest release and the current `main` branch receive official security patches and updates.
+## Account data and privacy
 
-| Version | Supported          |
-| ------- | ------------------ |
-| `v0.3.x` (Latest) | :white_check_mark: |
-| `< v0.3.0`        | :x:                |
+- On Windows, saved account sessions are stored under `%APPDATA%/Litecord/session.vault` and protected with Windows DPAPI. The legacy directory name is retained for compatibility with existing installations.
+- On Linux, the vault uses the legacy `~/.config/litecord/session.vault` location and an application-derived AES-256-GCM key. This implementation is not a substitute for an OS keyring or hardware-backed secret storage.
+- The application contacts Discord services for normal client functionality, GitHub for update checks, and the configured signaling service for screen-sharing setup.
+- Network proxies can be configured by the user. Do not describe the application as making direct connections only.
+- Treat local logs and diagnostic reports as potentially sensitive before sharing them.
 
----
+These statements describe the current implementation and should not be read as a guarantee that every security property has undergone an independent audit.
 
-## 🔒 Core Security & Privacy Guarantees
+## Reporting a vulnerability
 
-1. **Local Cryptographic Vaults**:
-   - **Linux**: Credentials are stored in `~/.config/litecord/session.vault` with strict Unix permissions (`0700` directory, `0600` file) and encrypted using **AES-256-GCM** derived from machine-specific hardware identifiers (`/etc/machine-id`) and user UID.
-   - **Windows**: Stored in `%APPDATA%/Litecord/session.vault` encrypted via **Windows DPAPI** (`CryptProtectData`), bound to the local OS account.
-2. **Zero-Token Logging & Atomic Purging**:
-   - Tokens and authentication secrets are never output to logs, terminal stdout/stderr, or crash dumps.
-   - Tokens are atomically erased from disk and memory when the user logs out.
-3. **Direct Discord Connection (No Proxies)**:
-   - Litecord connects directly to official Discord API and Gateway endpoints (`gateway.discord.gg`, `discord.com`).
-   - No third-party proxies, analytics, telemetry, or remote tracking scripts exist. The only other servers are Litecord's own signaling worker, which introduces screen-sharing peers and carries no media, and GitHub, for updates.
-4. **End-to-End Encrypted Voice & Video (E2EE)**:
-   - Voice and video streams utilize hardware-accelerated **AES-256-GCM** with per-room session key derivation and support for Discord's **DAVE / MLS (RFC 9420)** end-to-end voice encryption.
-5. **Path Traversal & Shell Injection Defense**:
-   - All attachment filenames and URI handlers are strictly sanitized to prevent directory traversal and arbitrary code execution.
-   - External links are opened using native OS APIs (`xdg-open` / `ShellExecuteW`) with explicit `http://` / `https://` protocol whitelisting.
+Do not publish exploitable vulnerabilities or account tokens in public issues.
 
----
-
-## 🚨 Reporting a Vulnerability
-
-If you discover a security vulnerability in Litecord, please **do not report it publicly in GitHub Issues**.
-
-Instead, please disclose responsibly:
-1. Open a **[Private Security Advisory](https://github.com/Ak4ai/Litecord/security/advisories/new)** on GitHub.
-2. Provide detailed steps to reproduce the vulnerability, including platform, version, and proof-of-concept if applicable.
-
-We will investigate all legitimate reports promptly and coordinate a fix before public disclosure.
+Report security problems privately through [GitHub Security Advisories for Kordis](https://github.com/Takusima/Kordis/security/advisories/new). Include the affected commit, operating system, reproduction steps and relevant logs with secrets removed.

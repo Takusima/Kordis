@@ -1,6 +1,6 @@
-# 📚 Litecord Documentation & Wiki Hub
+# 📚 Kordis Documentation Hub
 
-Bem-vindo à central de documentação e engenharia do **Litecord**!
+Bem-vindo à central de documentação e engenharia do **Kordis**!
 
 Este diretório contém as especificações técnicas, planos arquiteturais, relatórios de auditoria e diretrizes de desenvolvimento da plataforma.
 
@@ -48,7 +48,7 @@ Este diretório contém as especificações técnicas, planos arquiteturais, rel
 ## 🏗️ Estrutura do Repositório
 
 ```text
-Litecord/
+Kordis/
 ├── src/                      # Código-fonte Rust nativo
 │   ├── encoder/              # Motores de aceleração por hardware (NVENC, AMF, WMF, FFmpeg)
 │   ├── gateway/              # Cliente Gateway Discord (WebSocket, REST, DAVE E2EE)
