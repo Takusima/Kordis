@@ -713,7 +713,7 @@ export component AppWindow inherits Window {
                                 source: @image-url("../assets/app_icon.png");
                                 width: 16px;
                                 height: 16px;
-                                colorize: AppTheme.text-strong;
+                                colorize: AppTheme.accent;
                                 image-fit: contain;
                             }
                         }
@@ -1029,6 +1029,7 @@ export component AppWindow inherits Window {
                                         source: @image-url("../assets/app_icon.png");
                                         width: 26px;
                                         height: 26px;
+                                        colorize: AppTheme.accent;
                                         image-fit: contain;
                                     }
 
@@ -4916,7 +4917,7 @@ export component AppWindow inherits Window {
                                                             source: win.has_icon ? win.icon_image : (win.app_name == "Kordis" ? @image-url("../assets/app_icon.png") : (win.app_name == "Google Chrome" ? @image-url("../assets/globe.svg") : @image-url("../assets/window.svg")));
                                                             width: 28px;
                                                             height: 28px;
-                                                            colorize: win.has_icon || win.app_name == "Kordis" ? transparent : (root.stream_selected_source_index == idx ? AppTheme.accent : AppTheme.text-subtle);
+                                                            colorize: win.has_icon ? transparent : (win.app_name == "Kordis" || root.stream_selected_source_index == idx ? AppTheme.accent : AppTheme.text-subtle);
                                                             image-fit: contain;
                                                         }
                                                     }
