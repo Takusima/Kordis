@@ -2,7 +2,7 @@ name: Build & Release Kordis (Windows)
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "feat/**" ]
     tags: [ "v*" ]
   pull_request:
     branches: [ "main", "master" ]

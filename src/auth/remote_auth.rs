@@ -155,13 +155,21 @@ async fn run_remote_auth_loop(
 
     let (write, mut read) = ws_stream.split();
 
-    while let Some(msg_res) = read.next().await {
+    loop {
         if cancel_flag.load(Ordering::SeqCst) {
             info!("🚫 Sessão de QR Code cancelada pelo usuário.");
             let _ = event_tx.send(RemoteAuthEvent::Cancelled).await;
             break;
         }
 
+        let msg_res = match tokio::time::timeout(
+            Duration::from_millis(250),
+            read.next(),
+        ).await {
+            Ok(Some(result)) => result,
+            Ok(None) => break,
+            Err(_) => continue,
+        };
         let msg = match msg_res {
             Ok(m) => m,
             Err(e) => return Err(format!("Erro de leitura WebSocket: {:?}", e)),

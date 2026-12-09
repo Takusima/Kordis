@@ -494,8 +494,18 @@ pub async fn download_and_install_update(
         let _ = std::fs::remove_dir_all(&extract_dir);
         let _ = std::fs::create_dir_all(&extract_dir);
 
+        let Some(tar_path_str) = tar_path.to_str() else {
+            let _ = std::fs::remove_file(&tar_path);
+            let _ = std::fs::remove_dir_all(&extract_dir);
+            return Err("Caminho do arquivo de atualização contém caracteres inválidos.".to_string());
+        };
+        let Some(extract_dir_str) = extract_dir.to_str() else {
+            let _ = std::fs::remove_file(&tar_path);
+            let _ = std::fs::remove_dir_all(&extract_dir);
+            return Err("Diretório temporário de atualização inválido.".to_string());
+        };
         let extract_res = std::process::Command::new("tar")
-            .args(["-xzf", tar_path.to_str().unwrap(), "-C", extract_dir.to_str().unwrap()])
+            .args(["-xzf", tar_path_str, "-C", extract_dir_str])
             .status();
 
         if let Ok(status) = extract_res {
@@ -525,15 +535,13 @@ pub async fn download_and_install_update(
                     }
 
                     if !updated {
-                        // Fallback: unlink running destination first, then copy
-                        let _ = std::fs::remove_file(&target_bin);
-                        if let Ok(_) = std::fs::copy(&new_bin, &target_bin) {
-                            #[cfg(unix)]
-                            {
-                                use std::os::unix::fs::PermissionsExt;
-                                let _ = std::fs::set_permissions(&target_bin, std::fs::Permissions::from_mode(0o755));
-                            }
-                        }
+                        let _ = std::fs::remove_file(&temp_target);
+                        let _ = std::fs::remove_file(&tar_path);
+                        let _ = std::fs::remove_dir_all(&extract_dir);
+                        return Err(format!(
+                            "Não foi possível substituir o binário em {:?}; a instalação atual foi preservada.",
+                            target_bin
+                        ));
                     }
 
                     // Also update the currently running executable location if it's outside ~/.local/bin
@@ -543,7 +551,7 @@ pub async fn download_and_install_update(
                             if curr_exe != target_bin {
                                 if let Some(parent) = curr_exe.parent() {
                                     let curr_temp = parent.join(format!(".kordis_currexe_update_{}", std::process::id()));
-                                    if let Ok(_) = std::fs::copy(&new_bin, &curr_temp) {
+                                    if std::fs::copy(&new_bin, &curr_temp).is_ok() {
                                         #[cfg(unix)]
                                         {
                                             use std::os::unix::fs::PermissionsExt;
@@ -551,6 +559,8 @@ pub async fn download_and_install_update(
                                         }
                                         if std::fs::rename(&curr_temp, &curr_exe).is_ok() {
                                             bin_to_spawn = curr_exe;
+                                        } else {
+                                            let _ = std::fs::remove_file(&curr_temp);
                                         }
                                     }
                                 }
