@@ -544,30 +544,33 @@ pub async fn download_and_install_update(
                         ));
                     }
 
-                    // Also update the currently running executable location if it's outside ~/.local/bin
+                    // Update the currently running executable location only when it is writable.
+                    // If the app runs from a protected path (for example /usr/bin), leave it
+                    // untouched and launch the fresh user-local copy instead.
                     let mut bin_to_spawn = target_bin.clone();
                     if let Ok(curr_exe) = std::env::current_exe() {
-                        if curr_exe.exists() {
-                            if curr_exe != target_bin {
-                                if let Some(parent) = curr_exe.parent() {
-                                    let curr_temp = parent.join(format!(".kordis_currexe_update_{}", std::process::id()));
-                                    if std::fs::copy(&new_bin, &curr_temp).is_ok() {
-                                        #[cfg(unix)]
-                                        {
-                                            use std::os::unix::fs::PermissionsExt;
-                                            let _ = std::fs::set_permissions(&curr_temp, std::fs::Permissions::from_mode(0o755));
-                                        }
-                                        if std::fs::rename(&curr_temp, &curr_exe).is_ok() {
-                                            bin_to_spawn = curr_exe;
-                                        } else {
-                                            let _ = std::fs::remove_file(&curr_temp);
-                                        }
+                        if curr_exe.exists() && curr_exe != target_bin {
+                            if let Some(parent) = curr_exe.parent() {
+                                let curr_temp = parent.join(format!(".kordis_currexe_update_{}", std::process::id()));
+                                if std::fs::copy(&new_bin, &curr_temp).is_ok() {
+                                    #[cfg(unix)]
+                                    {
+                                        use std::os::unix::fs::PermissionsExt;
+                                        let _ = std::fs::set_permissions(&curr_temp, std::fs::Permissions::from_mode(0o755));
+                                    }
+                                    if std::fs::rename(&curr_temp, &curr_exe).is_ok() {
+                                        bin_to_spawn = curr_exe;
+                                    } else {
+                                        let _ = std::fs::remove_file(&curr_temp);
                                     }
                                 }
-                            } else {
-                                bin_to_spawn = curr_exe;
                             }
                         }
+                    }
+                    if !bin_to_spawn.exists() {
+                        let _ = std::fs::remove_file(&tar_path);
+                        let _ = std::fs::remove_dir_all(&extract_dir);
+                        return Err("A atualização foi extraída, mas nenhum executável de destino está disponível.".to_string());
                     }
 
                     // Update desktop icon if packaged in archive
@@ -584,9 +587,17 @@ pub async fn download_and_install_update(
                         let _ = std::fs::copy(&new_icon, &icon_pix);
                     }
 
-                    info!("✅ Kordis atualizado com sucesso em {:?}! Reiniciando...", bin_to_spawn);
-                    let _ = std::process::Command::new(&bin_to_spawn).spawn();
-                    std::process::exit(0);
+                    match std::process::Command::new(&bin_to_spawn).spawn() {
+                        Ok(_) => {
+                            info!("✅ Kordis atualizado com sucesso em {:?}! Reiniciando...", bin_to_spawn);
+                            std::process::exit(0);
+                        }
+                        Err(error) => {
+                            let _ = std::fs::remove_file(&tar_path);
+                            let _ = std::fs::remove_dir_all(&extract_dir);
+                            return Err(format!("A atualização foi instalada, mas não foi possível reiniciar Kordis: {error}"));
+                        }
+                    }
                 }
             }
         }
