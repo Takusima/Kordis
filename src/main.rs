@@ -110,12 +110,20 @@ fn apply_gateway_reaction_update(
             }
         }).collect();
 
+        let matches_emoji = |reaction: &gateway::MessageReactionData| {
+            if !emoji_id.is_empty() {
+                reaction.emoji_id == emoji_id
+            } else {
+                reaction.emoji_name == emoji_name
+            }
+        };
+
         if remove_all {
             reactions.clear();
         } else if remove_emoji {
-            reactions.retain(|reaction| reaction.emoji_name != emoji_name || reaction.emoji_id != emoji_id);
+            reactions.retain(|reaction| !matches_emoji(reaction));
         } else if added {
-            if let Some(existing) = reactions.iter_mut().find(|reaction| reaction.emoji_name == emoji_name && reaction.emoji_id == emoji_id) {
+            if let Some(existing) = reactions.iter_mut().find(|reaction| matches_emoji(reaction)) {
                 existing.count = count.unwrap_or_else(|| existing.count.saturating_add(1)).max(0);
                 if user_is_self {
                     existing.me = true;
@@ -128,7 +136,7 @@ fn apply_gateway_reaction_update(
                     me: user_is_self,
                 });
             }
-        } else if let Some(position) = reactions.iter().position(|reaction| reaction.emoji_name == emoji_name && reaction.emoji_id == emoji_id) {
+        } else if let Some(position) = reactions.iter().position(|reaction| matches_emoji(reaction)) {
             reactions[position].count = count.unwrap_or_else(|| reactions[position].count.saturating_sub(1)).max(0);
             if user_is_self {
                 reactions[position].me = false;
