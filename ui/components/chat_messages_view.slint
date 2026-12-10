@@ -1269,7 +1269,10 @@ export component ChatMessagesView inherits Rectangle {
                                 width: 100%;
                                 height: 100%;
                                 source: att.preview_img;
-                                image-fit: cover;
+                                // Preserve the complete source image in the chat feed.
+                                // "cover" crops portrait and landscape previews before
+                                // the full-resolution viewer is opened.
+                                image-fit: contain;
                             }
 
                             // Images are previewed inline; clicking opens the in-app viewer.
