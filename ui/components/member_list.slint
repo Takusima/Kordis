@@ -28,12 +28,6 @@ export component MemberColumn inherits Rectangle {
     callback member_action_requested(string, string);
 
     property <bool> context_menu_open: false;
-    changed context_menu_open => {
-        if (!self) {
-            root.context_menu_pending_action = "";
-            root.context_menu_user_id = "";
-        }
-    }
     property <string> context_menu_user_id: "";
     property <string> context_menu_pending_action: "";
     property <length> context_menu_x: 0px;
