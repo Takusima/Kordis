@@ -773,12 +773,6 @@ export component SettingsView inherits Rectangle {
                                             clicked => { root.check_for_updates(); }
                                         }
                                     }
-                                    Text {
-                                        text: "Kordis/litecord modified (Litecord 1.4.0-beta)";
-                                        color: AppTheme.text-muted;
-                                        font-size: TypeScale.caption;
-                                        wrap: word-wrap;
-                                    }
                                     if root.update_check_feedback != "": Text {
                                         text: root.update_check_feedback;
                                         color: AppTheme.text-secondary;
@@ -811,6 +805,12 @@ export component SettingsView inherits Rectangle {
                                         Text { text: item.title; color: AppTheme.text-strong; font-size: TypeScale.body; font-weight: 600; wrap: word-wrap; }
                                         Text { text: item.desc; color: AppTheme.text-muted; font-size: TypeScale.small; wrap: word-wrap; }
                                     }
+                                }
+                                Text {
+                                    text: "Kordis/litecord modified (1.4.0-beta)";
+                                    color: AppTheme.text-muted;
+                                    font-size: TypeScale.caption;
+                                    wrap: word-wrap;
                                 }
                             }
                         }
