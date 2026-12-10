@@ -151,6 +151,7 @@ export component ChatMessagesView inherits Rectangle {
     property <bool> context_menu_confirm_delete: false;
     property <string> context_menu_message_id: "";
     property <string> context_menu_message_author: "";
+    property <string> context_menu_message_content: "";
     property <length> context_menu_x: 0px;
     property <length> context_menu_y: 0px;
     callback load_older_messages();
@@ -162,6 +163,7 @@ export component ChatMessagesView inherits Rectangle {
     callback add_message_reaction(string);
     callback reply_to_message(string, string);
     callback delete_message(string);
+    callback copy_message(string);
     // Plays or stops an audio attachment inside the app (by its URL).
     callback play_audio(string);
     in property <image> playing_video_frame;
@@ -223,9 +225,10 @@ export component ChatMessagesView inherits Rectangle {
         root.preserve_scroll_after_prepend = true;
     }
 
-    public function show_message_context(message_id: string, author: string, x: length, y: length) {
+    public function show_message_context(message_id: string, author: string, content: string, x: length, y: length) {
         root.context_menu_message_id = message_id;
         root.context_menu_message_author = author;
+        root.context_menu_message_content = content;
         root.context_menu_confirm_delete = false;
         root.context_menu_x = min(max(x, 0px), max(0px, root.width - 192px));
         root.context_menu_y = min(max(y, 0px), max(0px, root.height - 120px));
@@ -344,6 +347,7 @@ export component ChatMessagesView inherits Rectangle {
                             root.show_message_context(
                                 msg.id,
                                 msg.author,
+                                msg.content,
                                 self.absolute-position.x + self.mouse-x - root.absolute-position.x,
                                 self.absolute-position.y + self.mouse-y - root.absolute-position.y
                             );
@@ -1605,7 +1609,7 @@ export component ChatMessagesView inherits Rectangle {
         x: root.context_menu_x;
         y: root.context_menu_y;
         width: 184px;
-        height: root.context_menu_confirm_delete ? 92px : 112px;
+        height: root.context_menu_confirm_delete ? 92px : 146px;
         border-radius: 8px;
         background: AppTheme.surface-sidebar;
         border-width: 1px;
@@ -1637,6 +1641,19 @@ export component ChatMessagesView inherits Rectangle {
                 delete_ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.context_menu_confirm_delete = true; }
+                }
+            }
+            Rectangle {
+                height: 30px;
+                border-radius: 5px;
+                background: copy_message_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                Text { x: 10px; text: "Копировать сообщение"; color: AppTheme.text-primary; font-size: TypeScale.small; vertical-alignment: center; }
+                copy_message_ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.copy_message(root.context_menu_message_content);
+                        root.context_menu_open = false;
+                    }
                 }
             }
             Rectangle {

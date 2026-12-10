@@ -219,6 +219,7 @@ export component AppWindow inherits Window {
     callback toggle_message_reaction(string /* channel_id */, string /* message_id */, string /* emoji_name */, string /* emoji_id */, bool /* currently_added */);
     callback open_user_profile(string /* user_id */);
     callback delete_message(string /* message_id */);
+    callback copy_message(string /* message_text */);
     callback moderate_member(string /* user_id */, string /* action: kick | ban */);
     in-out property <bool> profile_modal_open: false;
     in-out property <bool> profile_loading: false;
@@ -2925,6 +2926,7 @@ export component AppWindow inherits Window {
                             root.chat_input_text = "";
                         }
                         delete_message(id) => { root.delete_message(id); }
+                        copy_message(text) => { root.copy_message(text); }
                         toggle_message_reaction(id, name, emoji_id, me) => {
                             root.toggle_message_reaction(root.active_channel_id, id, name, emoji_id, me);
                         }

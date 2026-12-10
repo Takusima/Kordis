@@ -1742,6 +1742,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // Copy the plain message text from the chat context menu.
+    app.on_copy_message(move |message_text| {
+        let copied = copypasta::ClipboardContext::new()
+            .and_then(|mut ctx| copypasta::ClipboardProvider::set_contents(&mut ctx, message_text.to_string()))
+            .is_ok();
+        if !copied {
+            log::warn!("Could not copy message text to the system clipboard");
+        }
+    });
+
     let app_weak_browser = app_weak.clone();
     app.on_launch_stream_browser(move || {
         info!("🌐 Abrindo navegador em modo de transmissão (sem travas DRM)...");
