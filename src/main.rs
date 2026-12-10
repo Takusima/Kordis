@@ -2772,6 +2772,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
         app.on_member_list_scrolled(|offset: f32, expanded: bool| crate::ui::member_list::scrolled(offset, expanded));
+        let http_member_actions = Arc::clone(&http_client);
+        let active_guild_member_actions = Arc::clone(&active_guild_id);
+        let app_weak_member_actions = app_weak.clone();
+        app.on_moderate_member(move |user_id: SharedString, action: SharedString| {
+            let guild_id = active_guild_member_actions.lock().unwrap().clone();
+            let user_id = user_id.to_string();
+            let action = action.to_string();
+            if guild_id.is_empty() || guild_id == "@me" || user_id.is_empty() {
+                return;
+            }
+            let http = http_member_actions.lock().unwrap().as_ref().cloned();
+            let Some(http) = http else { return };
+            let app_w = app_weak_member_actions.clone();
+            tokio::spawn(async move {
+                let result = match action.as_str() {
+                    "kick" => http.kick_guild_member(&guild_id, &user_id).await,
+                    "ban" => http.ban_guild_member(&guild_id, &user_id).await,
+                    _ => return,
+                };
+                if let Err(error) = result {
+                    warn!("Discord member moderation failed ({} {}): {}", action, user_id, error);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            ui.set_titlebar_error(format!("{} failed: {}", action, error).into());
+                        }
+                    });
+                }
+            });
+        });
     }
 
     let app_weak_hw = app_weak.clone();
@@ -4733,6 +4762,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app_weak_send = app_weak.clone();
     app.on_send_message(move |content: SharedString| {
         let content_str = content.to_string();
+        let reply_to_message_id = app_weak_send.upgrade()
+            .map(|ui| ui.get_reply_to_message_id().to_string())
+            .unwrap_or_default();
         let channel_id = active_channel_msg.lock().unwrap().clone();
         invalidate_message_cache(&channel_id);
         let http_opt = http_client_msg.lock().unwrap().as_ref().cloned();
@@ -4741,14 +4773,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(http) = http_opt {
             if files.is_empty() {
                 tokio::spawn(async move {
-                    let _ = http.send_message(&channel_id, &content_str).await;
+                    let result = if reply_to_message_id.is_empty() {
+                        http.send_message(&channel_id, &content_str).await
+                    } else {
+                        http.send_message_reply(&channel_id, &content_str, &reply_to_message_id).await
+                    };
+                    if let Err(error) = result {
+                        warn!("Failed to send message: {}", error);
+                    }
                 });
                 return;
             }
             let app_w = app_weak_send.clone();
             crate::ui::uploads::refresh_ui(&app_w, crate::ui::uploads::sending_text(files.len()));
             tokio::spawn(async move {
-                let status = match http.send_message_with_files(&channel_id, &content_str, &files).await {
+                let reply_id = (!reply_to_message_id.is_empty()).then_some(reply_to_message_id.as_str());
+                let status = match http.send_message_with_files(&channel_id, &content_str, &files, reply_id).await {
                     Ok(()) => String::new(),
                     Err(413) => crate::ui::uploads::too_large_text(),
                     Err(code) => crate::ui::uploads::failed_text(&if code == 0 { "network".to_string() } else { format!("HTTP {}", code) }),
@@ -4760,6 +4800,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
         }
+    });
+
+    let http_client_delete = Arc::clone(&http_client);
+    let active_channel_delete = Arc::clone(&active_channel_id);
+    let app_weak_delete = app_weak.clone();
+    app.on_delete_message(move |message_id: SharedString| {
+        let channel_id = active_channel_delete.lock().unwrap().clone();
+        let message_id = message_id.to_string();
+        let http = http_client_delete.lock().unwrap().as_ref().cloned();
+        let Some(http) = http else { return };
+        let app_w = app_weak_delete.clone();
+        tokio::spawn(async move {
+            match http.delete_message(&channel_id, &message_id).await {
+                Ok(()) => invalidate_message_cache(&channel_id),
+                Err(error) => {
+                    warn!("Failed to delete Discord message {}: {}", message_id, error);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            ui.set_titlebar_error(format!("Delete failed: {}", error).into());
+                        }
+                    });
+                }
+            }
+        });
     });
 
     let app_weak_pick = app_weak.clone();
