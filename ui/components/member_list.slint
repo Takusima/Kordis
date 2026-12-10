@@ -84,7 +84,9 @@ export component MemberColumn inherits Rectangle {
                         if (self.has-hover) {
                             root.hovered = i;
                         } else if (root.hovered == i) {
-                            root.hovered = -1;
+                            // Keep the drawer expanded while the pointer is still
+                            // inside it; collapsing here makes avatar-to-row movement flicker.
+                            root.hovered = bg_ta.has-hover ? -2 : -1;
                         }
                     }
                 }
