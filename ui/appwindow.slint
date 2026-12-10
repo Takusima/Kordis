@@ -487,7 +487,7 @@ export component AppWindow inherits Window {
     in-out property <bool> show_member_list: true;
     in-out property <[MemberItem]> member_rows: [];
     callback toggle_member_list();
-    callback member_list_scrolled(int);
+    callback member_list_scrolled(length, bool);
     in-out property <bool> go_live_unlock: false;
     in-out property <bool> use_gpu_renderer: false;
     in-out property <bool> net_diag_running: false;
@@ -3532,7 +3532,7 @@ export component AppWindow inherits Window {
                         members: root.member_rows;
                         avatar_pool: root.avatar_pool;
                         avatar_pool_urls: root.avatar_pool_urls;
-                        scrolled(r) => { root.member_list_scrolled(r); }
+                        scrolled(offset, expanded) => { root.member_list_scrolled(offset, expanded); }
                         profile_requested(user_id) => { root.open_user_profile(user_id); }
                         member_action_requested(user_id, action) => { root.moderate_member(user_id, action); }
                     }
