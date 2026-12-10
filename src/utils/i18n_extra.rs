@@ -82,6 +82,7 @@ pub fn others(en: &str) -> Option<[&'static str; 5]> {
         "Video" => ["Video", "Video", "Vidéo", "Видео", "動画"],
         "WASAPI process-isolated capture (keeps Litecord out of the stream audio)." => ["Captura WASAPI aislada por proceso (deja a Litecord fuera del audio de la transmisión).", "WASAPI-Aufnahme mit Prozessisolierung (hält Litecord aus dem Stream-Audio heraus).", "Capture WASAPI isolée par processus (exclut Litecord du son de la diffusion).", "Захват WASAPI с изоляцией процесса (без звука Litecord в трансляции).", "プロセス分離のWASAPIキャプチャ（配信音声にLitecordの音を入れません）。"],
         "Watch Video" => ["Ver video", "Video ansehen", "Regarder la vidéo", "Смотреть видео", "動画を見る"],
+        "Choose a profile picture" => ["Elige una foto de perfil", "Profilbild auswählen", "Choisir une photo de profil", "Выберите фотографию профиля", "プロフィール写真を選択"],
         "You" => ["Tú", "Du", "Vous", "Вы", "あなた"],
         "[A new member joined the server!]" => ["[¡Un nuevo miembro se unió al servidor!]", "[Ein neues Mitglied ist dem Server beigetreten!]", "[Un nouveau membre a rejoint le serveur !]", "[Новый участник присоединился к серверу!]", "[新しいメンバーがサーバーに参加しました！]"],
         "[App subscription activated]" => ["[Suscripción de aplicación activada]", "[App-Abonnement aktiviert]", "[Abonnement d’application activé]", "[Подписка на приложение активирована]", "[アプリのサブスクリプションが有効になりました]"],

@@ -136,6 +136,7 @@ pub fn toggle(ui: &AppWindow, tab: i32, http: Option<DiscordHttpClient>, guild_i
 
 /// Closes the panel and lets go of its images.
 pub fn close(ui: &AppWindow) {
+    ui.set_reaction_target_message_id("".into());
     ui.set_picker_open(false);
     ui.set_picker_rows(ModelRc::default());
     ui.set_picker_cats(ModelRc::default());
@@ -321,9 +322,9 @@ fn semaphore() -> &'static Arc<tokio::sync::Semaphore> {
 fn source_of(key: &str) -> Option<(String, String, u32)> {
     let (kind, id) = key.split_once('_')?;
     Some(match kind {
-        "u" => (format!("https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/{}.png", id), format!("u_{}.png", id), EMOJI_PX),
+        "u" => (format!("https://cdn.jsdelivr.net/gh/jdecked/twemoji@17.0.3/assets/72x72/{}.png", id), format!("u_{}.png", id), EMOJI_PX),
         "c" => (format!("https://cdn.discordapp.com/emojis/{}.png?size=48&quality=lossless", id), format!("{}.png", id), EMOJI_PX),
-        "s" => (format!("https://media.discordapp.net/stickers/{}.png?size=160", id), format!("sticker_{}.png", id), STICKER_PX),
+        "s" => (format!("https://discord.com/stickers/{}.png", id), format!("sticker_{}.png", id), STICKER_PX),
         "g" => (format!("https://media.discordapp.net/stickers/{}.gif?size=160", id), format!("sticker_{}.gif", id), STICKER_PX),
         _ => return None,
     })
@@ -428,6 +429,44 @@ pub fn pick(ui: &AppWindow, row: i32, col: i32, http: Option<DiscordHttpClient>,
     recents.retain(|(k, _, _)| k.as_str() != item.key.as_str());
     recents.insert(0, (item.key.to_string(), item.name.to_string(), item.insert.to_string()));
     recents.truncate(MAX_RECENTS);
+}
+
+/// Uses the currently selected emoji to react to a message instead of editing the composer.
+pub fn pick_as_reaction(
+    ui: &AppWindow,
+    row: i32,
+    col: i32,
+    http: Option<DiscordHttpClient>,
+    channel_id: String,
+    message_id: String,
+) {
+    let item = VIEW.with(|v| {
+        let v = v.borrow();
+        let r = v.rows.as_ref()?.row_data(row.max(0) as usize)?;
+        Some((r.sticker, r.items.row_data(col.max(0) as usize)?))
+    });
+    let Some((sticker, item)) = item else { return };
+    if sticker {
+        close(ui);
+        return;
+    }
+    let emoji = item.key.strip_prefix("c_")
+        .map(|id| format!("{}:{}", item.name, id))
+        .unwrap_or_else(|| item.insert.to_string());
+    if let Some(http) = http {
+        if !channel_id.is_empty() && !message_id.is_empty() {
+            tokio::spawn(async move {
+                if let Err(error) = http.react_to_message(&channel_id, &message_id, &emoji, true).await {
+                    log::warn!("Failed to add message reaction: {}", error);
+                }
+            });
+        }
+    }
+    let mut recents = lock(&RECENTS);
+    recents.retain(|(key, _, _)| key.as_str() != item.key.as_str());
+    recents.insert(0, (item.key.to_string(), item.name.to_string(), item.insert.to_string()));
+    recents.truncate(MAX_RECENTS);
+    close(ui);
 }
 
 #[cfg(test)]

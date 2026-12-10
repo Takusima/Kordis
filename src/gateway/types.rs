@@ -40,6 +40,14 @@ pub struct MessageButtonData {
 }
 
 #[derive(Clone, Default, Debug)]
+pub struct MessageReactionData {
+    pub emoji_name: String,
+    pub emoji_id: String,
+    pub count: i32,
+    pub me: bool,
+}
+
+#[derive(Clone, Default, Debug)]
 #[allow(dead_code)]
 pub struct MessageAttachmentData {
     pub id: String,
@@ -102,6 +110,7 @@ pub enum GatewayEvent {
         links: Vec<LinkData>,
         buttons: Vec<MessageButtonData>,
         attachments: Vec<MessageAttachmentData>,
+        reactions: Vec<MessageReactionData>,
         is_self: bool,
     },
     MessageUpdated {
@@ -121,10 +130,36 @@ pub enum GatewayEvent {
         links: Vec<LinkData>,
         buttons: Vec<MessageButtonData>,
         attachments: Vec<MessageAttachmentData>,
+        reactions: Option<Vec<MessageReactionData>>,
     },
     MessageDeleted {
         id: String,
         channel_id: String,
+    },
+    ReactionAdded {
+        message_id: String,
+        channel_id: String,
+        emoji_name: String,
+        emoji_id: String,
+        user_is_self: bool,
+        count: Option<i32>,
+    },
+    ReactionRemoved {
+        message_id: String,
+        channel_id: String,
+        emoji_name: String,
+        emoji_id: String,
+        user_is_self: bool,
+    },
+    ReactionsRemovedAll {
+        message_id: String,
+        channel_id: String,
+    },
+    ReactionRemovedEmoji {
+        message_id: String,
+        channel_id: String,
+        emoji_name: String,
+        emoji_id: String,
     },
     GuildLoaded {
         guild: GuildData,
@@ -663,14 +698,17 @@ pub fn register_user_avatar(user_id: u64, hash: &str) {
     }
 }
 
-/// Discord CDN thumbnail URL for a known user, or an empty string.
+/// Discord CDN thumbnail for a user's custom avatar or the account's default avatar.
 pub fn get_user_avatar_url(user_id: u64) -> String {
-    USER_AVATARS
+    if let Some(hash) = USER_AVATARS
         .get()
         .and_then(|store| store.lock().ok())
         .and_then(|map| map.get(&user_id).cloned())
-        .map(|hash| format!("https://cdn.discordapp.com/avatars/{user_id}/{hash}.webp?size=64"))
-        .unwrap_or_default()
+    {
+        return format!("https://cdn.discordapp.com/avatars/{user_id}/{hash}.webp?size=64");
+    }
+    let default_index = (user_id >> 22) % 6;
+    format!("https://cdn.discordapp.com/embed/avatars/{default_index}.png")
 }
 
 pub fn get_user_name(user_id: u64) -> String {

@@ -112,7 +112,7 @@ pub fn list_capturable_windows() -> Vec<CapturableWindowItem> {
                 && !lower.starts_with("windows input")
                 && !lower.starts_with("msctfime ui")
                 && !lower.starts_with("default ime")
-                && !lower.starts_with("litecord - transmissão") 
+                && !lower.starts_with("kordis - ") 
             {
                 use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
                 use windows_sys::Win32::System::ProcessStatus::GetModuleFileNameExW;

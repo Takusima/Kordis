@@ -45,7 +45,12 @@ impl DiscordHttpClient {
 
         let builder = reqwest::Client::builder()
             .default_headers(headers)
-            .user_agent(crate::utils::client_identity::user_agent());
+            .user_agent(crate::utils::client_identity::user_agent())
+            // Avoid reusing long-idle sockets that Discord or an intermediary may
+            // have silently closed. A short pool lifetime also bounds stale sessions.
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(25))
+            .pool_idle_timeout(std::time::Duration::from_secs(15));
         let client = crate::utils::apply_proxy_to_builder(builder)
             .build()
             .unwrap_or_default();
@@ -242,36 +247,60 @@ impl DiscordHttpClient {
         response.json().await.map_err(|e| e.to_string())
     }
 
+    /// GET requests for chat history are idempotent. Retry transient transport
+    /// failures and Discord 5xx responses so a single interrupted TLS/socket
+    /// handshake does not leave the channel permanently blank.
+    async fn get_chat_history_response(&self, url: &str) -> Result<reqwest::Response, String> {
+        const RETRY_DELAYS_MS: [u64; 2] = [300, 900];
+
+        for attempt in 0..=RETRY_DELAYS_MS.len() {
+            match self.client.get(url).send().await {
+                Ok(response) if response.status().is_server_error() && attempt < RETRY_DELAYS_MS.len() => {
+                    warn!(
+                        "Discord chat history returned HTTP {}; retry {}/{}",
+                        response.status(),
+                        attempt + 1,
+                        RETRY_DELAYS_MS.len()
+                    );
+                }
+                Ok(response) => return Ok(response),
+                Err(error) if attempt < RETRY_DELAYS_MS.len() => {
+                    warn!(
+                        "Discord chat history request failed ({}); retry {}/{}",
+                        error,
+                        attempt + 1,
+                        RETRY_DELAYS_MS.len()
+                    );
+                }
+                Err(error) => return Err(format!("Ошибка соединения с Discord API: {}", error)),
+            }
+
+            tokio::time::sleep(std::time::Duration::from_millis(RETRY_DELAYS_MS[attempt])).await;
+        }
+
+        unreachable!("retry loop always returns on its final attempt")
+    }
+
     pub async fn get_channel_messages(&self, channel_id: &str) -> Result<Vec<serde_json::Value>, String> {
         let url = format!("https://discord.com/api/v10/channels/{}/messages?limit=30", channel_id);
-        match self.client.get(&url).send().await {
-            Ok(resp) => {
-                let status = resp.status();
-                if status.is_success() {
-                    if let Ok(msgs) = resp.json::<Vec<serde_json::Value>>().await {
-                        return Ok(msgs);
-                    }
-                }
-                Err(format!("Status HTTP {}", status))
-            }
-            Err(e) => Err(format!("Erro HTTP: {:?}", e)),
+        let response = self.get_chat_history_response(&url).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(format!("Загрузка сообщений: HTTP {}", status));
         }
+        response.json::<Vec<serde_json::Value>>().await
+            .map_err(|error| format!("Не удалось разобрать ответ Discord API: {}", error))
     }
 
     pub async fn get_channel_messages_before(&self, channel_id: &str, before_msg_id: &str) -> Result<Vec<serde_json::Value>, String> {
         let url = format!("https://discord.com/api/v10/channels/{}/messages?limit=30&before={}", channel_id, before_msg_id);
-        match self.client.get(&url).send().await {
-            Ok(resp) => {
-                let status = resp.status();
-                if status.is_success() {
-                    if let Ok(msgs) = resp.json::<Vec<serde_json::Value>>().await {
-                        return Ok(msgs);
-                    }
-                }
-                Err(format!("Status HTTP {}", status))
-            }
-            Err(e) => Err(format!("Erro HTTP: {:?}", e)),
+        let response = self.get_chat_history_response(&url).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(format!("Загрузка истории сообщений: HTTP {}", status));
         }
+        response.json::<Vec<serde_json::Value>>().await
+            .map_err(|error| format!("Не удалось разобрать историю Discord API: {}", error))
     }
 
     pub async fn download_image(&self, url: &str) -> Result<Vec<u8>, String> {
@@ -312,6 +341,98 @@ impl DiscordHttpClient {
         }
     }
 
+    /// Sends a reply using Discord's native message reference.
+    pub async fn send_message_reply(&self, channel_id: &str, content: &str, message_id: &str) -> Result<(), String> {
+        let url = format!("https://discord.com/api/v10/channels/{}/messages", channel_id);
+        let payload = json!({
+            "content": content,
+            "message_reference": {
+                "message_id": message_id,
+                "channel_id": channel_id
+            }
+        });
+        let response = self.client.post(&url).json(&payload).send().await
+            .map_err(|e| format!("Reply send failed: {}", e))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Reply HTTP {}", response.status()))
+        }
+    }
+
+    /// Deletes a message. Discord enforces ownership / MANAGE_MESSAGES permissions.
+    pub async fn delete_message(&self, channel_id: &str, message_id: &str) -> Result<(), String> {
+        let url = format!("https://discord.com/api/v10/channels/{}/messages/{}", channel_id, message_id);
+        let response = self.client.delete(&url).send().await
+            .map_err(|e| format!("Message delete failed: {}", e))?;
+        if response.status().is_success() || response.status() == reqwest::StatusCode::NOT_FOUND {
+            // A 404 means the message (or its channel) is already gone. Treat
+            // deletion as complete so stale cached rows do not leave a red error.
+            Ok(())
+        } else {
+            Err(format!("Delete message HTTP {}", response.status()))
+        }
+    }
+
+    /// Removes a member. Discord requires KICK_MEMBERS and role hierarchy is
+    /// validated by the server.
+    pub async fn kick_guild_member(&self, guild_id: &str, user_id: &str) -> Result<(), String> {
+        let url = format!("https://discord.com/api/v10/guilds/{}/members/{}", guild_id, user_id);
+        let response = self.client.delete(&url).send().await
+            .map_err(|e| format!("Member kick failed: {}", e))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Kick member HTTP {}", response.status()))
+        }
+    }
+
+    /// Bans a member. Discord requires BAN_MEMBERS and validates role hierarchy.
+    pub async fn ban_guild_member(&self, guild_id: &str, user_id: &str) -> Result<(), String> {
+        let url = format!("https://discord.com/api/v10/guilds/{}/bans/{}", guild_id, user_id);
+        let response = self.client.put(&url)
+            .json(&json!({ "delete_message_seconds": 0 }))
+            .send().await
+            .map_err(|e| format!("Member ban failed: {}", e))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Ban member HTTP {}", response.status()))
+        }
+    }
+
+    /// Adds or removes the current user's reaction to a message.
+    pub async fn react_to_message(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        emoji: &str,
+        add: bool,
+    ) -> Result<(), String> {
+        let mut url = reqwest::Url::parse("https://discord.com/api/v10")
+            .map_err(|e| e.to_string())?;
+        {
+            let mut path = url.path_segments_mut().map_err(|_| "Invalid Discord API URL".to_string())?;
+            path.push("channels")
+                .push(channel_id)
+                .push("messages")
+                .push(message_id)
+                .push("reactions")
+                .push(emoji)
+                .push("@me");
+        }
+        let response = if add {
+            self.client.put(url).send().await
+        } else {
+            self.client.delete(url).send().await
+        }.map_err(|e| e.to_string())?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Reaction HTTP {}", response.status()))
+        }
+    }
+
     /// GET on a Discord API path (e.g. "/guilds/1/emojis").
     pub async fn get_json(&self, path: &str) -> Result<serde_json::Value, String> {
         let url = format!("https://discord.com/api/v10{}", path);
@@ -341,6 +462,7 @@ impl DiscordHttpClient {
         channel_id: &str,
         content: &str,
         files: &[(std::path::PathBuf, String)],
+        reply_to_message_id: Option<&str>,
     ) -> Result<(), u16> {
         let url = format!("https://discord.com/api/v10/channels/{}/messages", channel_id);
         let attachments: Vec<_> = files
@@ -348,7 +470,13 @@ impl DiscordHttpClient {
             .enumerate()
             .map(|(i, (_, name))| json!({ "id": i, "filename": name }))
             .collect();
-        let payload = json!({ "content": content, "attachments": attachments });
+        let mut payload = json!({ "content": content, "attachments": attachments });
+        if let Some(message_id) = reply_to_message_id.filter(|id| !id.is_empty()) {
+            payload["message_reference"] = json!({
+                "message_id": message_id,
+                "channel_id": channel_id
+            });
+        }
         let mut form = reqwest::multipart::Form::new().text("payload_json", payload.to_string());
         for (i, (p, name)) in files.iter().enumerate() {
             let file = tokio::fs::File::open(p).await.map_err(|_| 0u16)?;

@@ -1,11 +1,11 @@
 [Desktop Entry]
-Name=Litecord
+Name=Kordis
 Comment=Ultra-lightweight, high-performance native Discord client
-Exec=litecord
-Icon=litecord
+Exec=kordis
+Icon=kordis
 Terminal=false
 Type=Application
 Categories=Network;InstantMessaging;Chat;
-StartupWMClass=litecord
+StartupWMClass=kordis
 StartupNotify=false
-Keywords=discord;chat;voice;litecord;
+Keywords=discord;chat;voice;kordis;

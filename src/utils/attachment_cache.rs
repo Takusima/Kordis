@@ -2,6 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::io::Cursor;
+use futures_util::StreamExt;
+use tokio::io::AsyncWriteExt;
 use log::warn;
 use slint::Model;
 
@@ -20,6 +23,55 @@ pub struct AttachmentCache {
 
 static ATTACHMENT_CACHE: OnceLock<Arc<AttachmentCache>> = OnceLock::new();
 
+const MAX_PREVIEW_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_VIEWER_IMAGE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_PREVIEW_CACHE_ENTRIES: usize = 24;
+const MAX_FULL_CACHE_ENTRIES: usize = 12;
+const MAX_IMAGE_SIDE: u32 = 8192;
+const MAX_IMAGE_PIXELS: u64 = 16_777_216;
+const MAX_IMAGE_DECODE_ALLOC: u64 = 96 * 1024 * 1024;
+
+/// Read a response incrementally. Content-Length is only an early hint: streamed
+/// chunks are checked too, so missing or incorrect headers cannot bypass the limit.
+async fn response_bytes_limited(response: reqwest::Response, max_bytes: usize) -> Option<Vec<u8>> {
+    if response.content_length().is_some_and(|length| length > max_bytes as u64) {
+        return None;
+    }
+
+    let capacity = response
+        .content_length()
+        .unwrap_or(0)
+        .min(max_bytes as u64) as usize;
+    let mut body = Vec::with_capacity(capacity);
+    let mut stream = response.bytes_stream();
+
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.ok()?;
+        if chunk.len() > max_bytes || body.len() > max_bytes - chunk.len() {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+
+    Some(body)
+}
+
+fn insert_bounded_image(
+    cache: &Mutex<HashMap<String, DecodedImage>>,
+    key: String,
+    image: DecodedImage,
+    max_entries: usize,
+) {
+    if let Ok(mut entries) = cache.lock() {
+        if !entries.contains_key(&key) && entries.len() >= max_entries {
+            // Keep the memory ceiling deterministic instead of letting the decoded
+            // image map grow with every channel visited.
+            entries.clear();
+        }
+        entries.insert(key, image);
+    }
+}
+
 fn pending_attachment_updates() -> &'static Mutex<HashSet<String>> {
     static PENDING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     PENDING.get_or_init(|| Mutex::new(HashSet::new()))
@@ -28,6 +80,16 @@ fn pending_attachment_updates() -> &'static Mutex<HashSet<String>> {
 static ATTACHMENT_REFRESH_SCHEDULED: AtomicBool = AtomicBool::new(false);
 
 fn downloads_in_flight() -> &'static Mutex<HashSet<String>> {
+    static IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn memory_fetches_in_flight() -> &'static Mutex<HashSet<String>> {
+    static IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn previews_in_flight() -> &'static Mutex<HashSet<String>> {
     static IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
 }
@@ -64,20 +126,31 @@ fn flush_attachment_updates(app_weak: slint::Weak<crate::AppWindow>) {
         return;
     };
     let cache = get_attachment_cache();
-    let keep_bottom = ui.get_chat_is_at_bottom()
-        || crate::ui::helpers::chat_painted_within(std::time::Duration::from_secs(6));
-    let current: Vec<crate::ChatMessage> = ui.get_messages().iter().collect();
-    let mut updated = Vec::with_capacity(current.len());
-    let mut any_changed = false;
+    let keep_bottom = ui.get_chat_is_at_bottom();
+    let previous_scroll_y = ui.get_chat_scroll_y();
+    let viewer_open = ui.get_image_viewer_open();
+    let viewer_attachment_id = ui.get_image_viewer_attachment_id().to_string();
 
-    for mut message in current {
+    let messages = ui.get_messages();
+    let Some(model) = messages.as_any().downcast_ref::<slint::VecModel<crate::ChatMessage>>() else {
+        warn!("Attachment refresh skipped: chat model is not a VecModel");
+        return;
+    };
+
+    let mut any_changed = false;
+    for index in 0..model.row_count() {
+        let Some(mut message) = model.row_data(index) else { continue };
         let attachments: Vec<crate::MessageAttachment> = message.attachments.iter().collect();
-        let mut changed = false;
         let mut rewritten = Vec::with_capacity(attachments.len());
+        let mut changed = false;
+
         for mut attachment in attachments {
             if ids.contains(attachment.id.as_str()) {
                 if let Some(image) = cache.get_full_for_ui(&attachment.id, &attachment.filename) {
                     let size = image.size();
+                    if viewer_open && viewer_attachment_id == attachment.id.as_str() {
+                        ui.set_image_viewer_image(image.clone());
+                    }
                     attachment.full_img = image;
                     attachment.is_downloaded = true;
                     attachment.is_loading = false;
@@ -89,27 +162,38 @@ fn flush_attachment_updates(app_weak: slint::Weak<crate::AppWindow>) {
                     }
                     changed = true;
                 } else if let Some(preview) = cache.get_preview(&attachment.id) {
+                    if viewer_open && viewer_attachment_id == attachment.id.as_str() {
+                        ui.set_image_viewer_image(preview.clone());
+                    }
                     attachment.preview_img = preview;
+                    attachment.is_loading = false;
+                    changed = true;
+                } else {
+                    attachment.is_loading = false;
                     changed = true;
                 }
             }
             rewritten.push(attachment);
         }
+
         if changed {
             message.attachments = slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(rewritten)));
+            model.set_row_data(index, message);
             any_changed = true;
         }
-        updated.push(message);
     }
 
-    if any_changed {
-        ui.set_messages(slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(updated))));
-        if keep_bottom {
-            // While pictures are still arriving, every batch resets the scroll of the
-            // rebuilt model; keep the chat pinned instead of jumping to the top.
-            crate::ui::helpers::mark_chat_painted();
-            crate::ui::helpers::request_chat_scroll_to_bottom(app_weak);
-        }
+    if any_changed && keep_bottom && !viewer_open {
+        let weak = app_weak.clone();
+        slint::Timer::single_shot(std::time::Duration::from_millis(80), move || {
+            if let Some(ui) = weak.upgrade() {
+                // Scroll only if the reader has not moved away from the previous
+                // position. An intentional scroll during image layout must win.
+                if ui.get_chat_scroll_y() == previous_scroll_y || ui.get_chat_is_at_bottom() {
+                    ui.invoke_scroll_chat_to_bottom();
+                }
+            }
+        });
     }
 }
 
@@ -248,7 +332,7 @@ impl AttachmentCache {
         // 2. On disk in %TEMP%
         let safe_name = sanitize_filename(filename);
         let file_path = self.temp_dir.join(format!("{}_{}", att_id, safe_name));
-        if file_path.exists() {
+        if file_path.metadata().map(|metadata| metadata.len() <= MAX_VIEWER_IMAGE_BYTES as u64).unwrap_or(false) {
             if let Ok(bytes) = std::fs::read(&file_path) {
                 if let Some(dec) = decode_bytes_to_rgba(&bytes) {
                     let image = slint::Image::from_rgba8(
@@ -258,12 +342,7 @@ impl AttachmentCache {
                             dec.height,
                         ),
                     );
-                    if let Ok(mut guard) = self.full_cache.lock() {
-                        if guard.len() >= 30 {
-                            guard.clear();
-                        }
-                        guard.insert(att_id.to_string(), dec);
-                    }
+                    insert_bounded_image(&self.full_cache, att_id.to_string(), dec, MAX_FULL_CACHE_ENTRIES);
                     return Some(image);
                 }
             }
@@ -295,48 +374,92 @@ impl AttachmentCache {
             guard.clear();
         }
     }
-    /// Fetch ultra-low-res thumbnail in background (~500 bytes) for pixel-art placeholder
+    /// Fetch a bounded inline thumbnail in the background. The original file is not
+    /// written to disk; full resolution is fetched only when the viewer is opened.
     pub fn fetch_preview_async(&self, att_id: &str, url: &str, app_weak: slint::Weak<crate::AppWindow>) {
         if att_id.is_empty() || url.is_empty() {
             return;
         }
 
-        if let Ok(guard) = self.preview_cache.lock() {
-            if guard.contains_key(att_id) {
-                return;
+        if self.preview_cache.lock().map(|cache| cache.contains_key(att_id)).unwrap_or(true) {
+            return;
+        }
+        match previews_in_flight().lock() {
+            Ok(mut in_flight) => {
+                if !in_flight.insert(att_id.to_string()) {
+                    return;
+                }
             }
+            Err(_) => return,
         }
 
         let cache_arc = get_attachment_cache();
         let id_str = att_id.to_string();
         let thumb_url = if url.contains('?') {
-            format!("{}&width=32&height=32", url)
+            format!("{}&width=480&height=480", url)
         } else {
-            format!("{}?width=32&height=32", url)
+            format!("{}?width=480&height=480", url)
         };
 
         tokio::spawn(async move {
             let builder = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(4));
-            let client = crate::utils::apply_proxy_to_builder(builder).build();
-
-            if let Ok(client) = client {
+                .timeout(std::time::Duration::from_secs(8));
+            if let Ok(client) = crate::utils::apply_proxy_to_builder(builder).build() {
                 if let Ok(resp) = client.get(&thumb_url).send().await {
                     if resp.status().is_success() {
-                        if let Ok(bytes) = resp.bytes().await {
-                            if let Some(dec) = decode_bytes_to_minecraft_pixel_art(&bytes) {
-                                if let Ok(mut guard) = cache_arc.preview_cache.lock() {
-                                    if guard.len() >= 30 {
-                                        guard.clear();
-                                    }
-                                    guard.insert(id_str.clone(), dec);
-                                }
-
+                        if let Some(bytes) = response_bytes_limited(resp, MAX_PREVIEW_RESPONSE_BYTES).await {
+                            if let Some(dec) = decode_bytes_to_preview(&bytes) {
+                                insert_bounded_image(&cache_arc.preview_cache, id_str.clone(), dec, MAX_PREVIEW_CACHE_ENTRIES);
                                 queue_attachment_update(&id_str, app_weak.clone());
                             }
                         }
                     }
                 }
+            }
+            if let Ok(mut in_flight) = previews_in_flight().lock() {
+                in_flight.remove(&id_str);
+            }
+        });
+    }
+
+    /// Fetch the original image into the bounded in-memory cache for the viewer.
+    /// Unlike the explicit attachment download action, this does not create a temp file.
+    pub fn fetch_full_in_memory_async(&self, att_id: &str, url: &str, app_weak: slint::Weak<crate::AppWindow>) {
+        if att_id.is_empty() || url.is_empty() {
+            return;
+        }
+        if self.full_cache.lock().map(|cache| cache.contains_key(att_id)).unwrap_or(true) {
+            return;
+        }
+        match memory_fetches_in_flight().lock() {
+            Ok(mut in_flight) => {
+                if !in_flight.insert(att_id.to_string()) {
+                    return;
+                }
+            }
+            Err(_) => return,
+        }
+
+        let cache_arc = get_attachment_cache();
+        let id_str = att_id.to_string();
+        let url_str = url.to_string();
+        tokio::spawn(async move {
+            let builder = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(30));
+            if let Ok(client) = crate::utils::apply_proxy_to_builder(builder).build() {
+                if let Ok(resp) = client.get(&url_str).send().await {
+                    if resp.status().is_success() {
+                        if let Some(bytes) = response_bytes_limited(resp, MAX_VIEWER_IMAGE_BYTES).await {
+                            if let Some(dec) = decode_bytes_to_rgba(&bytes) {
+                                insert_bounded_image(&cache_arc.full_cache, id_str.clone(), dec, MAX_FULL_CACHE_ENTRIES);
+                                queue_attachment_update(&id_str, app_weak.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            if let Ok(mut in_flight) = memory_fetches_in_flight().lock() {
+                in_flight.remove(&id_str);
             }
         });
     }
@@ -365,28 +488,62 @@ impl AttachmentCache {
         let url_str = url.to_string();
 
         tokio::spawn(async move {
-            let builder = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(30));
-            let client = crate::utils::apply_proxy_to_builder(builder).build();
+            let download_result = async {
+                let builder = reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_secs(30));
+                let client = crate::utils::apply_proxy_to_builder(builder)
+                    .build()
+                    .map_err(|error| error.to_string())?;
+                let response = client.get(&url_str).send().await.map_err(|error| error.to_string())?;
+                let status = response.status();
+                if !status.is_success() {
+                    return Err(format!("Attachment download returned HTTP {}", status));
+                }
+                if response.content_length().is_some_and(|length| length > MAX_VIEWER_IMAGE_BYTES as u64) {
+                    return Err(format!("Attachment exceeds the {} MiB image limit", MAX_VIEWER_IMAGE_BYTES / (1024 * 1024)));
+                }
 
-            if let Ok(client) = client {
-                if let Ok(resp) = client.get(&url_str).send().await {
-                    if resp.status().is_success() {
-                        if let Ok(bytes) = resp.bytes().await {
-                            // Save to %TEMP%
-                            let _ = std::fs::write(&file_path, &bytes);
+                let mut stream = response.bytes_stream();
+                let mut file = tokio::fs::File::create(&file_path)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let mut total_bytes = 0u64;
 
-                            if let Some(dec) = decode_bytes_to_rgba(&bytes) {
-                                if let Ok(mut guard) = cache_arc.full_cache.lock() {
-                                    if guard.len() >= 30 {
-                                        guard.clear();
-                                    }
-                                    guard.insert(id_str.clone(), dec);
-                                }
-                                queue_attachment_update(&id_str, app_weak.clone());
-                            }
+                while let Some(chunk) = stream.next().await {
+                    let chunk = chunk.map_err(|error| error.to_string())?;
+                    let chunk_len = chunk.len() as u64;
+                    if chunk_len > MAX_VIEWER_IMAGE_BYTES as u64
+                        || total_bytes > MAX_VIEWER_IMAGE_BYTES as u64 - chunk_len
+                    {
+                        return Err(format!("Attachment exceeds the {} MiB image limit", MAX_VIEWER_IMAGE_BYTES / (1024 * 1024)));
+                    }
+                    total_bytes += chunk_len;
+                    file.write_all(&chunk).await.map_err(|error| error.to_string())?;
+                }
+                file.flush().await.map_err(|error| error.to_string())?;
+                Ok::<u64, String>(total_bytes)
+            }.await;
+
+            match download_result {
+                Ok(total_bytes) if total_bytes <= MAX_VIEWER_IMAGE_BYTES as u64 => {
+                    if let Ok(bytes) = tokio::fs::read(&file_path).await {
+                        if let Some(dec) = decode_bytes_to_rgba(&bytes) {
+                            insert_bounded_image(&cache_arc.full_cache, id_str.clone(), dec, MAX_FULL_CACHE_ENTRIES);
+                            queue_attachment_update(&id_str, app_weak.clone());
                         }
                     }
+                }
+                Ok(_) => {
+                    // Defensive fallback: the stream limit should reject this before
+                    // the file reaches disk.
+                    warn!("Attachment {} exceeded the image download limit", id_str);
+                    let _ = tokio::fs::remove_file(&file_path).await;
+                    queue_attachment_update(&id_str, app_weak.clone());
+                }
+                Err(error) => {
+                    warn!("Attachment download failed for {}: {}", id_str, error);
+                    let _ = tokio::fs::remove_file(&file_path).await;
+                    queue_attachment_update(&id_str, app_weak.clone());
                 }
             }
             if let Ok(mut in_flight) = downloads_in_flight().lock() {
@@ -396,50 +553,48 @@ impl AttachmentCache {
     }
 }
 
-fn decode_bytes_to_rgba(bytes: &[u8]) -> Option<DecodedImage> {
-    if let Ok(dyn_img) = image::load_from_memory(bytes) {
-        let (w, h) = (dyn_img.width(), dyn_img.height());
-        // Guard against decompression bombs / excessive dimensions causing OOM
-        if w > 8192 || h > 8192 || (w as u64 * h as u64) > 25_000_000 {
-            log::warn!("Anexo de imagem com dimensões excessivas rejeitado por segurança: {}x{}", w, h);
-            return None;
-        }
-        let fitted = if w > 1024 || h > 1024 {
-            dyn_img.thumbnail(1024, 1024)
-        } else {
-            dyn_img
-        };
-        let rgba = fitted.to_rgba8();
-        let (width, height) = rgba.dimensions();
-        Some(DecodedImage {
-            width,
-            height,
-            rgba: rgba.into_raw(),
-        })
-    } else {
-        None
+fn decode_bounded_image(bytes: &[u8], max_bytes: usize, max_side: u32) -> Option<DecodedImage> {
+    if bytes.is_empty() || bytes.len() > max_bytes {
+        return None;
     }
+
+    let dimensions_reader = image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let (width, height) = dimensions_reader.into_dimensions().ok()?;
+    if width == 0
+        || height == 0
+        || width > MAX_IMAGE_SIDE
+        || height > MAX_IMAGE_SIDE
+        || (width as u64 * height as u64) > MAX_IMAGE_PIXELS
+    {
+        warn!("Image rejected because its dimensions exceed the preview safety limits: {}x{}", width, height);
+        return None;
+    }
+
+    let mut reader = image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_SIDE);
+    limits.max_image_height = Some(MAX_IMAGE_SIDE);
+    limits.max_alloc = Some(MAX_IMAGE_DECODE_ALLOC);
+    reader.limits(limits);
+
+    let decoded = reader.decode().ok()?;
+    let fitted = decoded.thumbnail(max_side, max_side).to_rgba8();
+    let (width, height) = fitted.dimensions();
+    Some(DecodedImage {
+        width,
+        height,
+        rgba: fitted.into_raw(),
+    })
 }
 
-fn decode_bytes_to_minecraft_pixel_art(bytes: &[u8]) -> Option<DecodedImage> {
-    if let Ok(dyn_img) = image::load_from_memory(bytes) {
-        // Downscale to chunky retro grid (28 x 16 blocks)
-        let block_w = 28;
-        let block_h = 16;
-        let small = dyn_img.resize_exact(block_w, block_h, image::imageops::FilterType::Nearest);
-        
-        // Upscale using Nearest Neighbor (4x -> 112 x 64) for sharp retro pixel art with minimal RAM footprint
-        let pixel_scale = 4;
-        let chunky = small.resize_exact(block_w * pixel_scale, block_h * pixel_scale, image::imageops::FilterType::Nearest);
-        
-        let rgba = chunky.to_rgba8();
-        let (width, height) = rgba.dimensions();
-        Some(DecodedImage {
-            width,
-            height,
-            rgba: rgba.into_raw(),
-        })
-    } else {
-        None
-    }
+fn decode_bytes_to_rgba(bytes: &[u8]) -> Option<DecodedImage> {
+    decode_bounded_image(bytes, MAX_VIEWER_IMAGE_BYTES, 1024)
+}
+
+fn decode_bytes_to_preview(bytes: &[u8]) -> Option<DecodedImage> {
+    decode_bounded_image(bytes, MAX_PREVIEW_RESPONSE_BYTES, 480)
 }

@@ -147,11 +147,13 @@ fn subscribe(guild: &str, channel: &str, page: usize) {
     }));
 }
 
-/// The list was scrolled to `first_row`: ask for that part of it.
-pub fn scrolled(first_row: i32) {
+/// The list was scrolled: map its pixel offset to the actual row. Group
+/// headers have a different height in the collapsed and expanded member panel.
+pub fn scrolled(scroll_offset: f32, expanded: bool) {
     let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(s) = st.as_mut() else { return };
-    let page = first_row.max(0) as usize / PAGE;
+    let first_row = visible_row_index(&s.rows, scroll_offset, expanded);
+    let page = first_row / PAGE;
     if page != s.page {
         s.page = page;
         subscribe(&s.guild, &s.channel, page);
@@ -207,11 +209,16 @@ pub fn apply(d: &Value) {
 
 /// Returns whether anything changed.
 fn apply_ops(s: &mut State, d: &Value) -> bool {
-    // The list length: one header per group plus its members.
-    if let Some(groups) = d["groups"].as_array() {
-        let total: usize = groups.iter().map(|g| 1 + g["count"].as_u64().unwrap_or(0) as usize).sum();
-        s.rows.resize(total.min(MAX_ROWS), Row::Unknown);
-    }
+    // The list length is one header per group plus its members. Apply the
+    // gateway operations first: Discord's group counts already describe the
+    // resulting list, so resizing before DELETE/INSERT would remove/duplicate
+    // rows a second time.
+    let expected_len = d["groups"].as_array().map(|groups| {
+        groups.iter()
+            .map(|g| 1 + g["count"].as_u64().unwrap_or(0) as usize)
+            .sum::<usize>()
+            .min(MAX_ROWS)
+    });
     let mut changed = false;
     for op in d["ops"].as_array().into_iter().flatten() {
         match op["op"].as_str().unwrap_or("") {
@@ -257,7 +264,29 @@ fn apply_ops(s: &mut State, d: &Value) -> bool {
             _ => {}
         }
     }
+    if let Some(expected_len) = expected_len {
+        if s.rows.len() != expected_len {
+            s.rows.resize(expected_len, Row::Unknown);
+            changed = true;
+        }
+    }
     changed
+}
+
+fn visible_row_index(rows: &[Row], scroll_offset: f32, expanded: bool) -> usize {
+    let target = scroll_offset.max(0.0);
+    let mut row_top = 0.0_f32;
+    for (index, row) in rows.iter().enumerate() {
+        let height = match row {
+            Row::Group { .. } => if expanded { 28.0 } else { 8.0 },
+            Row::Unknown | Row::Member { .. } => 44.0,
+        };
+        if row_top + height > target {
+            return index;
+        }
+        row_top += height;
+    }
+    rows.len().saturating_sub(1)
 }
 
 fn group_name(id: &str, roles: &HashMap<String, String>) -> String {
@@ -302,6 +331,7 @@ fn push_ui(app_weak: &slint::Weak<crate::AppWindow>) {
                     header: header.into(),
                     known: !id.is_empty() || is_group,
                     initials: crate::ui::helpers::get_guild_initials(&name).into(),
+                    user_id: id.into(),
                     name: name.into(),
                     tag: tag.into(),
                     status: status.into(),
@@ -358,5 +388,50 @@ mod tests {
         assert!(matches!(&s.rows[1], Row::Member { status, .. } if status == "idle"));
         assert!(matches!(&s.rows[3], Row::Member { id, .. } if id == "3"));
         assert!(matches!(&s.rows[4], Row::Group { .. }));
+    }
+
+    #[test]
+    fn applies_group_count_resize_after_delete_and_insert() {
+        let mut s = State::default();
+        let initial: Value = serde_json::from_str(r#"{"groups":[{"id":"online","count":2},{"id":"offline","count":1}],"ops":[
+            {"op":"SYNC","range":[0,99],"items":[
+                {"group":{"id":"online","count":2}},
+                {"member":{"user":{"id":"1","username":"one"}}},
+                {"member":{"user":{"id":"2","username":"two"}}},
+                {"group":{"id":"offline","count":1}},
+                {"member":{"user":{"id":"3","username":"three"}}}
+            ]}]}"#).unwrap();
+        assert!(apply_ops(&mut s, &initial));
+        assert_eq!(s.rows.len(), 5);
+
+        let remove: Value = serde_json::from_str(r#"{"groups":[{"id":"online","count":1},{"id":"offline","count":1}],"ops":[
+            {"op":"DELETE","index":2}]}"#).unwrap();
+        assert!(apply_ops(&mut s, &remove));
+        assert_eq!(s.rows.len(), 4);
+        assert!(matches!(&s.rows[1], Row::Member { id, .. } if id == "1"));
+        assert!(matches!(&s.rows[2], Row::Group { id, .. } if id == "offline"));
+        assert!(matches!(&s.rows[3], Row::Member { id, .. } if id == "3"));
+
+        let insert: Value = serde_json::from_str(r#"{"groups":[{"id":"online","count":2},{"id":"offline","count":1}],"ops":[
+            {"op":"INSERT","index":2,"item":{"member":{"user":{"id":"4","username":"four"}}}}]}"#).unwrap();
+        assert!(apply_ops(&mut s, &insert));
+        assert_eq!(s.rows.len(), 5);
+        assert!(matches!(&s.rows[2], Row::Member { id, .. } if id == "4"));
+        assert!(matches!(&s.rows[3], Row::Group { id, .. } if id == "offline"));
+    }
+
+    #[test]
+    fn maps_scroll_offset_using_actual_group_header_heights() {
+        let rows = vec![
+            Row::Group { id: "online".into(), count: 2 },
+            Row::Member { id: "1".into(), name: "one".into(), tag: String::new(), avatar_url: String::new(), status: "online".into() },
+            Row::Member { id: "2".into(), name: "two".into(), tag: String::new(), avatar_url: String::new(), status: "online".into() },
+            Row::Group { id: "offline".into(), count: 1 },
+            Row::Member { id: "3".into(), name: "three".into(), tag: String::new(), avatar_url: String::new(), status: "offline".into() },
+        ];
+        assert_eq!(visible_row_index(&rows, 7.0, false), 0);
+        assert_eq!(visible_row_index(&rows, 8.0, false), 1);
+        assert_eq!(visible_row_index(&rows, 28.0, true), 1);
+        assert_eq!(visible_row_index(&rows, 72.0, true), 2);
     }
 }

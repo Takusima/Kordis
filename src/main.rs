@@ -78,8 +78,120 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 slint::include_modules!();
 
+
+fn apply_gateway_reaction_update(
+    ui: &AppWindow,
+    channel_id: &str,
+    message_id: &str,
+    emoji_name: &str,
+    emoji_id: &str,
+    added: bool,
+    user_is_self: bool,
+    count: Option<i32>,
+    remove_all: bool,
+    remove_emoji: bool,
+    app_weak: &slint::Weak<AppWindow>,
+) {
+    let messages = ui.get_messages();
+    let Some(model) = messages.as_any().downcast_ref::<slint::VecModel<ChatMessage>>() else {
+        return;
+    };
+    for index in 0..model.row_count() {
+        let Some(mut message) = model.row_data(index) else { continue };
+        if message.id != message_id {
+            continue;
+        }
+        let mut reactions: Vec<gateway::MessageReactionData> = message.reactions.iter().map(|reaction| {
+            gateway::MessageReactionData {
+                emoji_name: reaction.emoji_name.to_string(),
+                emoji_id: reaction.emoji_id.to_string(),
+                count: reaction.count,
+                me: reaction.me,
+            }
+        }).collect();
+
+        let matches_emoji = |reaction: &gateway::MessageReactionData| {
+            if !emoji_id.is_empty() {
+                reaction.emoji_id == emoji_id
+            } else {
+                reaction.emoji_name == emoji_name
+            }
+        };
+
+        if remove_all {
+            reactions.clear();
+        } else if remove_emoji {
+            reactions.retain(|reaction| !matches_emoji(reaction));
+        } else if added {
+            if let Some(existing) = reactions.iter_mut().find(|reaction| matches_emoji(reaction)) {
+                existing.count = count.unwrap_or_else(|| existing.count.saturating_add(1)).max(0);
+                if user_is_self {
+                    existing.me = true;
+                }
+            } else {
+                reactions.push(gateway::MessageReactionData {
+                    emoji_name: emoji_name.to_string(),
+                    emoji_id: emoji_id.to_string(),
+                    count: count.unwrap_or(1).max(0),
+                    me: user_is_self,
+                });
+            }
+        } else if let Some(position) = reactions.iter().position(|reaction| matches_emoji(reaction)) {
+            reactions[position].count = count.unwrap_or_else(|| reactions[position].count.saturating_sub(1)).max(0);
+            if user_is_self {
+                reactions[position].me = false;
+            }
+            if reactions[position].count == 0 {
+                reactions.remove(position);
+            }
+        }
+
+        message.reactions = crate::ui::helpers::map_message_reactions(&reactions, channel_id, app_weak);
+        model.set_row_data(index, message);
+        break;
+    }
+}
+
+#[cfg(target_os = "windows")]
+static KORDIS_INSTANCE_MUTEX: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn focus_existing_kordis(hwnd: windows_sys::Win32::Foundation::HWND, _: windows_sys::Win32::Foundation::LPARAM) -> i32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowTextW, SetForegroundWindow, ShowWindow, SW_RESTORE};
+    let mut title = [0u16; 256];
+    let len = GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32);
+    if len <= 0 { return 1; }
+    let title = String::from_utf16_lossy(&title[..len as usize]);
+    if title.to_ascii_uppercase().contains("KORDIS") {
+        ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+        return 0;
+    }
+    1
+}
+
+#[cfg(target_os = "windows")]
+fn ensure_single_kordis_instance() -> bool {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::EnumWindows;
+    let name: Vec<u16> = "Local\\Kordis.SingleInstance\0".encode_utf16().collect();
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+    if handle.is_null() { return true; }
+    let already_running = unsafe { GetLastError() == ERROR_ALREADY_EXISTS };
+    let _ = KORDIS_INSTANCE_MUTEX.set(handle as isize);
+    if already_running {
+        unsafe { EnumWindows(Some(focus_existing_kordis), 0); }
+        false
+    } else {
+        true
+    }
+}
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 4)]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "windows")]
+    if !ensure_single_kordis_instance() { return Ok(()); }
     commit_heap_pages_on_demand();
     let _tokio_guard = tokio::runtime::Handle::current().enter();
 
@@ -95,7 +207,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     #[cfg(all(unix, not(target_vendor = "apple")))]
-    let _ = i_slint_backend_winit::set_xdg_app_id("litecord");
+    let _ = i_slint_backend_winit::set_xdg_app_id("kordis");
 
     let _ = rayon::ThreadPoolBuilder::new()
         .num_threads(4)
@@ -143,7 +255,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     utils::timer_resolution::start_timer_resolution_governor();
 
     info!("==================================================================");
-    info!("🚀 LITECORD INICIADO | VERSÃO: v{} ({})", env!("CARGO_PKG_VERSION"), env!("LITECORD_GIT_HASH"));
+    info!("🚀 KORDIS INICIADO | VERSÃO: v{} ({})", env!("CARGO_PKG_VERSION"), env!("KORDIS_GIT_HASH"));
     info!("==================================================================");
 
     // Renderer: software unless the user turned on GPU rendering (an explicit
@@ -213,6 +325,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.set_vad_threshold(saved_audio_cfg.vad_threshold);
     app.set_mic_volume(saved_audio_cfg.mic_volume);
     app.set_app_version(updater::get_local_version_string().into());
+    app.set_use_light_theme(video_settings::get_use_light_theme());
+    app.set_ui_scale(video_settings::get_ui_scale());
+    let saved_custom_accent = video_settings::get_custom_accent_hex();
+    if !saved_custom_accent.is_empty() {
+        match crate::ui::theme::apply_custom_accent_palette(&app, &saved_custom_accent) {
+            Ok(()) => app.set_custom_accent_hex(saved_custom_accent.into()),
+            Err(error) => warn!("Ignoring invalid saved accent color: {}", error),
+        }
+    }
 
     let initial_keybinds = keybinds::load_persisted_keybinds_config();
     app.set_keybind_mute_str(initial_keybinds.mute_shortcut.clone().into());
@@ -220,6 +341,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let keybind_mgr = Arc::new(keybinds::KeybindManager::new(initial_keybinds));
     sound_effects::init_sound_effects();
     populate_video_interface_settings(&app);
+    app.set_selected_accent_color(video_settings::get_accent_color().into());
     populate_voice_processing_settings(&app);
     populate_network_proxy_settings(&app);
 
@@ -244,7 +366,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let popout_hwnd_store: Arc<Mutex<Option<isize>>> = Arc::new(Mutex::new(None));
 
     // Tell the stream decoder whether any window can show a stream, so nothing is decoded
-    // while Litecord sits minimized behind a game. Minimizing and restoring arrive as
+    // while Kordis sits minimized behind a game. Minimizing and restoring arrive as
     // resizes (on Windows a minimized window reports a small caption-sized area).
     {
         use i_slint_backend_winit::{EventResult, WinitWindowAccessor};
@@ -636,6 +758,185 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let app_weak_dl = app_weak.clone();
+    let app_weak_image = app_weak.clone();
+    app.on_open_image_viewer(move |att_id: SharedString, filename: SharedString, url: SharedString, preview: slint::Image, message_id: SharedString| {
+        if let Some(ui) = app_weak_image.upgrade() {
+            ui.set_image_viewer_attachment_id(att_id.clone());
+            ui.set_image_viewer_filename(filename.clone());
+            ui.set_image_viewer_url(url.clone());
+            ui.set_image_viewer_message_id(message_id);
+            ui.set_image_viewer_context_open(false);
+            ui.set_image_viewer_image(preview);
+            ui.set_image_viewer_open(true);
+        }
+        attachment_cache::get_attachment_cache().fetch_full_in_memory_async(
+            att_id.as_str(),
+            url.as_str(),
+            app_weak_image.clone(),
+        );
+    });
+    let app_weak_image_close = app_weak.clone();
+    app.on_close_image_viewer(move || {
+        if let Some(ui) = app_weak_image_close.upgrade() {
+            ui.set_image_viewer_open(false);
+            ui.set_image_viewer_context_open(false);
+            ui.set_image_viewer_message_id("".into());
+            ui.set_image_viewer_attachment_id("".into());
+            ui.set_image_viewer_image(slint::Image::default());
+        }
+    });
+
+    let http_client_profile = Arc::clone(&http_client);
+    let active_guild_profile = Arc::clone(&active_guild_id);
+    let app_weak_profile = app_weak.clone();
+    app.on_open_user_profile(move |requested_user_id: SharedString| {
+        let user_id = requested_user_id.to_string();
+        if user_id.is_empty() {
+            return;
+        }
+
+        if let Some(ui) = app_weak_profile.upgrade() {
+            ui.set_profile_modal_open(true);
+            ui.set_profile_loading(true);
+            ui.set_profile_user_id(user_id.clone().into());
+            ui.set_profile_display_name("Загрузка профиля…".into());
+            ui.set_profile_username("".into());
+            ui.set_profile_error("".into());
+
+            let initial_avatar = user_id.parse::<u64>()
+                .map(gateway::get_user_avatar_url)
+                .unwrap_or_default();
+            let slot = if initial_avatar.is_empty() {
+                0
+            } else {
+                avatar_cache::get_avatar_cache().slot_for(&initial_avatar)
+            };
+            ui.set_profile_avatar_url(initial_avatar.clone().into());
+            ui.set_profile_avatar_slot(slot);
+
+            // The member list already has the profile fields from the Gateway.
+            // Use them directly for list clicks instead of calling /users/{id},
+            // which can return 403 for profile-only access.
+            let cached_profile = ui.get_member_rows().iter()
+                .find(|member| member.user_id.as_str() == user_id.as_str())
+                .map(|member| (
+                    member.name.to_string(),
+                    member.tag.to_string(),
+                    member.avatar_url.to_string(),
+                ))
+                .or_else(|| {
+                    // DM profiles are not present in the server member list.
+                    // Reuse author metadata from the messages already rendered
+                    // in the active conversation instead of hitting /users/{id}.
+                    ui.get_messages().iter()
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                        .find(|message| message.author_id.as_str() == user_id.as_str())
+                        .map(|message| (
+                            message.author.to_string(),
+                            message.author.to_string(),
+                            message.avatar_url.to_string(),
+                        ))
+                });
+            if let Some((display_name, username, cached_avatar)) = cached_profile {
+                let avatar_url = if cached_avatar.is_empty() { initial_avatar } else { cached_avatar };
+                let slot = if avatar_url.is_empty() {
+                    0
+                } else {
+                    avatar_cache::get_avatar_cache().slot_for(&avatar_url)
+                };
+                ui.set_profile_display_name(display_name.into());
+                ui.set_profile_username(username.into());
+                ui.set_profile_avatar_url(avatar_url.into());
+                ui.set_profile_avatar_slot(slot);
+                ui.set_profile_loading(false);
+                ui.set_profile_error("".into());
+                return;
+            }
+        }
+
+        let http = http_client_profile.lock().unwrap().as_ref().cloned();
+        let Some(http) = http else {
+            if let Some(ui) = app_weak_profile.upgrade() {
+                ui.set_profile_loading(false);
+                ui.set_profile_error("HTTP-клиент недоступен".into());
+            }
+            return;
+        };
+
+        let weak = app_weak_profile.clone();
+        let guild_id = active_guild_profile.lock().unwrap().clone();
+        tokio::spawn(async move {
+            let guild_member = if !guild_id.is_empty() && guild_id != "@me" {
+                match http.get_guild_member(&guild_id, &user_id).await {
+                    Ok(member) => Some(member),
+                    Err(error) => {
+                        warn!("Guild member profile lookup failed for {}: {}", user_id, error);
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            let guild_nick = guild_member.as_ref()
+                .and_then(|member| member["nick"].as_str())
+                .unwrap_or("")
+                .to_string();
+            let result: Result<serde_json::Value, String> =
+                match guild_member.as_ref().and_then(|member| member.get("user").cloned()) {
+                    Some(profile) => Ok(profile),
+                    None => http.get_user_profile(&user_id).await,
+                };
+            let response_user_id = user_id.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                if ui.get_profile_user_id().as_str() != response_user_id.as_str() {
+                    return;
+                }
+                ui.set_profile_loading(false);
+
+                match result {
+                    Ok(profile) => {
+                        let resolved_id = profile["id"].as_str().unwrap_or(&response_user_id).to_string();
+                        let username = profile["username"].as_str().unwrap_or("").to_string();
+                        let display_name = if !guild_nick.is_empty() {
+                            guild_nick.clone()
+                        } else {
+                            profile["global_name"]
+                                .as_str()
+                                .filter(|value| !value.is_empty())
+                                .unwrap_or(if username.is_empty() { resolved_id.as_str() } else { username.as_str() })
+                                .to_string()
+                        };
+                        let avatar_hash = profile["avatar"].as_str().unwrap_or("");
+                        let avatar_url = resolved_id.parse::<u64>().map(|numeric_id| {
+                            if !avatar_hash.is_empty() {
+                                gateway::register_user_avatar(numeric_id, avatar_hash);
+                            }
+                            gateway::get_user_avatar_url(numeric_id)
+                        }).unwrap_or_default();
+                        let slot = if avatar_url.is_empty() {
+                            0
+                        } else {
+                            avatar_cache::get_avatar_cache().slot_for(&avatar_url)
+                        };
+
+                        ui.set_profile_user_id(resolved_id.into());
+                        ui.set_profile_display_name(display_name.into());
+                        ui.set_profile_username(username.into());
+                        ui.set_profile_avatar_url(avatar_url.into());
+                        ui.set_profile_avatar_slot(slot);
+                        ui.set_profile_error("".into());
+                    }
+                    Err(error) => {
+                        ui.set_profile_error(format!("Не удалось загрузить профиль: {}", error).into());
+                    }
+                }
+            });
+        });
+    });
+
     app.on_seek_audio(move |url: SharedString, f: f32| audio::clip_player::seek(url.as_str(), f as f64));
 
     // Big video view and full screen.
@@ -701,7 +1002,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = w.upgrade() else { return };
             let h = http.lock().unwrap().as_ref().cloned();
             let ch = chan.lock().unwrap().clone();
-            crate::ui::picker::pick(&ui, r, c, h, ch);
+            let reaction_target = ui.get_reaction_target_message_id().to_string();
+            if reaction_target.is_empty() {
+                crate::ui::picker::pick(&ui, r, c, h, ch);
+            } else {
+                crate::ui::picker::pick_as_reaction(&ui, r, c, h, ch, reaction_target);
+            }
         });
     }
 
@@ -713,6 +1019,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.on_download_attachment(move |att_id: SharedString, filename: SharedString, url: SharedString| {
         let cache = attachment_cache::get_attachment_cache();
         cache.download_full_async(att_id.as_str(), filename.as_str(), url.as_str(), app_weak_dl.clone());
+    });
+
+    let http_reactions = Arc::clone(&http_client);
+    app.on_toggle_message_reaction(move |channel_id: SharedString, message_id: SharedString, emoji_name: SharedString, emoji_id: SharedString, currently_added: bool| {
+        let http = http_reactions.lock().unwrap().as_ref().cloned();
+        let Some(http) = http else { return };
+        let emoji = if emoji_id.is_empty() {
+            emoji_name.to_string()
+        } else {
+            format!("{}:{}", emoji_name, emoji_id)
+        };
+        tokio::spawn(async move {
+            if let Err(error) = http.react_to_message(channel_id.as_str(), message_id.as_str(), &emoji, !currently_added).await {
+                warn!("Failed to toggle message reaction: {}", error);
+            }
+        });
     });
 
     // Popout Stream Window Callbacks & Window Manager
@@ -1428,6 +1750,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .and_then(|mut ctx| copypasta::ClipboardProvider::set_contents(&mut ctx, link)).is_ok();
             ui.set_web_share_copied(copied);
         }
+    });
+
+    // Copy the plain message text and report the result in the chat UI.
+    let app_weak_copy_message = app_weak.clone();
+    let copy_notice_generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    app.on_copy_message(move |message_text| {
+        let copied = copypasta::ClipboardContext::new()
+            .and_then(|mut ctx| copypasta::ClipboardProvider::set_contents(&mut ctx, message_text.to_string()))
+            .is_ok();
+        if !copied {
+            log::warn!("Could not copy message text to the system clipboard");
+        }
+
+        let generation = copy_notice_generation.fetch_add(1, Ordering::SeqCst).wrapping_add(1) as i32;
+        let status = if copied {
+            "Сообщение скопировано в буфер обмена"
+        } else {
+            "Не удалось скопировать сообщение"
+        };
+        if let Some(ui) = app_weak_copy_message.upgrade() {
+            ui.set_copy_status(status.into());
+            ui.set_copy_status_generation(generation);
+        }
+
+        let weak = app_weak_copy_message.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    if ui.get_copy_status_generation() == generation {
+                        ui.set_copy_status("".into());
+                    }
+                }
+            });
+        });
     });
 
     let app_weak_browser = app_weak.clone();
@@ -2561,7 +2918,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 crate::ui::member_list::clear(&w);
             }
         });
-        app.on_member_list_scrolled(|row: i32| crate::ui::member_list::scrolled(row));
+        app.on_member_list_scrolled(|offset: f32, expanded: bool| crate::ui::member_list::scrolled(offset, expanded));
+        let http_member_actions = Arc::clone(&http_client);
+        let active_guild_member_actions = Arc::clone(&active_guild_id);
+        let app_weak_member_actions = app_weak.clone();
+        app.on_moderate_member(move |user_id: SharedString, action: SharedString| {
+            let guild_id = active_guild_member_actions.lock().unwrap().clone();
+            let user_id = user_id.to_string();
+            let action = action.to_string();
+            if guild_id.is_empty() || guild_id == "@me" || user_id.is_empty() {
+                return;
+            }
+            let http = http_member_actions.lock().unwrap().as_ref().cloned();
+            let Some(http) = http else { return };
+            let app_w = app_weak_member_actions.clone();
+            tokio::spawn(async move {
+                let result = match action.as_str() {
+                    "kick" => http.kick_guild_member(&guild_id, &user_id).await,
+                    "ban" => http.ban_guild_member(&guild_id, &user_id).await,
+                    _ => return,
+                };
+                if let Err(error) = result {
+                    warn!("Discord member moderation failed ({} {}): {}", action, user_id, error);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            ui.set_titlebar_error(format!("{} failed: {}", action, error).into());
+                        }
+                    });
+                }
+            });
+        });
     }
 
     let app_weak_hw = app_weak.clone();
@@ -2628,6 +3014,77 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let use_light_theme = video_settings::toggle_use_light_theme();
         if let Some(ui) = app_weak_theme.upgrade() {
             ui.set_use_light_theme(use_light_theme);
+        }
+    });
+
+    let app_weak_accent = app_weak.clone();
+    app.on_select_accent_color(move |accent: SharedString| {
+        let selected = accent.to_string();
+        video_settings::set_accent_color(selected.clone());
+        if let Some(ui) = app_weak_accent.upgrade() {
+            ui.set_custom_accent_enabled(false);
+            ui.set_selected_accent_color(selected.into());
+            ui.set_custom_accent_status("Using selected preset".into());
+        }
+        if !video_settings::get_custom_accent_hex().is_empty() {
+            let _ = video_settings::set_custom_accent_hex(String::new());
+        }
+    });
+
+    let app_weak_custom_accent = app_weak.clone();
+    app.on_apply_custom_accent(move |value: SharedString| {
+        let value = value.to_string();
+        if let Some(ui) = app_weak_custom_accent.upgrade() {
+            match video_settings::set_custom_accent_hex(value.clone()) {
+                Ok(normalized) if normalized.is_empty() => {
+                    ui.set_custom_accent_enabled(false);
+                    ui.set_custom_accent_hex("".into());
+                    ui.set_custom_accent_status("Using selected preset".into());
+                }
+                Ok(normalized) => match crate::ui::theme::apply_custom_accent_palette(&ui, &normalized) {
+                    Ok(()) => {
+                        ui.set_custom_accent_hex(normalized.into());
+                        ui.set_custom_accent_status("Custom accent applied".into());
+                    }
+                    Err(error) => ui.set_custom_accent_status(error.into()),
+                },
+                Err(error) => ui.set_custom_accent_status(error.into()),
+            }
+        }
+    });
+
+    let app_weak_scale = app_weak.clone();
+    app.on_change_ui_scale(move |scale| {
+        let saved_scale = video_settings::set_ui_scale(scale);
+        if let Some(ui) = app_weak_scale.upgrade() {
+            ui.set_ui_scale(saved_scale);
+        }
+    });
+
+    let app_weak_avatar = app_weak.clone();
+    app.on_pick_local_avatar(move || {
+        crate::ui::uploads::pick_local_avatar(app_weak_avatar.clone());
+    });
+
+    let app_weak_avatar_reset = app_weak.clone();
+    app.on_reset_local_avatar(move || {
+        video_settings::set_local_avatar_path(String::new());
+        if let Ok(mut local_avatar_path) = std::env::current_dir() {
+            local_avatar_path.push(".litecord_avatar.png");
+            let _ = std::fs::remove_file(local_avatar_path);
+        }
+        if let Some(ui) = app_weak_avatar_reset.upgrade() {
+            let remote_url = ui.get_user_avatar_url().to_string();
+            if !remote_url.is_empty() {
+                let image = avatar_cache::get_avatar_cache().image_for(&remote_url);
+                if image.size().width > 0 {
+                    ui.set_user_avatar_img(image);
+                    ui.set_user_avatar_has_image(true);
+                    return;
+                }
+            }
+            ui.set_user_avatar_img(slint::Image::default());
+            ui.set_user_avatar_has_image(false);
         }
     });
 
@@ -2884,7 +3341,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut current_msgs: Vec<ChatMessage> = ui.get_messages().iter().collect();
                 current_msgs.push(ChatMessage {
                     id: "".into(),
-                    author: "Litecord Voice".into(),
+                    author: "Kordis Voice".into(),
                     content: crate::utils::i18n_ui::en_pt("🔴 Disconnected from the voice channel.", "🔴 Desconectado da sala de voz.").into(),
                     commands: slint::ModelRc::default(),
                     content_lines: slint::ModelRc::default(),
@@ -3121,7 +3578,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let app_w_fail = app_weak_update_acc.clone();
             tokio::spawn(async move {
                 if let Err(e) = updater::download_and_install_update(rel.download_url, prog_tx).await {
-                    error!("Erro ao atualizar Litecord: {}", e);
+                    error!("Erro ao atualizar Kordis: {}", e);
                     let app_w = app_w_fail.clone();
                     let err_msg = format!("{}: {}", crate::utils::i18n_ui::en_pt("Update failed", "Falha na atualização"), e);
                     let _ = slint::invoke_from_event_loop(move || {
@@ -3216,6 +3673,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         if let Some(http) = http_opt {
             if let Some(ui) = app_w.upgrade() {
+                if ui.get_is_loading_older_messages() {
+                    return;
+                }
                 // History browsing has its own cap, so "load older" cannot grow
                 // the scene forever; live appends trim back and re-enable it.
                 if ui.get_messages().row_count() >= crate::ui::message_grouping::MAX_CHAT_ROWS_WITH_HISTORY {
@@ -3273,6 +3733,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         links: slint::ModelRc::from(links_model),
                                         buttons: map_message_buttons(&buttons, &ch_id_clone, &app_w_inner),
                                         attachments: map_message_attachments(&attachments, &app_w_inner),
+                                        reactions: crate::ui::helpers::map_message_reactions(
+                                            &crate::gateway::formatting::format_message_reactions(m),
+                                            &ch_id_clone,
+                                            &app_w_inner,
+                                        ),
                                         timestamp: "Anterior".into(),
                                         ..Default::default()
                                     };
@@ -3288,6 +3753,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 crate::ui::invite_cards::hydrate(&mut combined, &app_w_inner);
                                 let window_is_full = combined.len() >= crate::ui::message_grouping::MAX_CHAT_ROWS_WITH_HISTORY;
                                 let model = std::rc::Rc::new(slint::VecModel::from(combined));
+                                ui.invoke_preserve_chat_scroll_on_prepend();
                                 ui.set_messages(model.into());
                                 if window_is_full {
                                     ui.set_has_more_older_messages(false);
@@ -3775,6 +4241,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                     let app_w = app_weak_inner.clone();
                     let display_tag_clone = display_tag.clone();
+                    let local_avatar_path = video_settings::get_local_avatar_path();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = app_w.upgrade() {
                             ui.set_is_logged_in(true);
@@ -3783,11 +4250,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             ui.set_user_handle(handle_val.into());
                             ui.set_user_avatar_initials(initials_val.into());
                             ui.set_user_avatar_url(avatar_url.clone().into());
-                            if !avatar_url.is_empty() {
-                                let img = avatar_cache::get_avatar_cache().image_for(&avatar_url);
-                                if img.size().width > 0 {
+                            if let Some(img) = crate::ui::uploads::load_local_avatar(&local_avatar_path) {
                                 ui.set_user_avatar_img(img);
                                 ui.set_user_avatar_has_image(true);
+                            } else if !avatar_url.is_empty() {
+                                let img = avatar_cache::get_avatar_cache().image_for(&avatar_url);
+                                if img.size().width > 0 {
+                                    ui.set_user_avatar_img(img);
+                                    ui.set_user_avatar_has_image(true);
                                 }
                             }
                             ui.set_connection_status("Conectado com sucesso!".into());
@@ -4213,7 +4683,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut current_msgs: Vec<ChatMessage> = ui.get_messages().iter().collect();
                 current_msgs.push(ChatMessage {
                     id: "".into(),
-                    author: "Litecord Voice".into(),
+                    author: "Kordis Voice".into(),
                     content: format!("🔊 Entrou no canal de voz: {}", ch_name).into(),
                     commands: slint::ModelRc::default(),
                     content_lines: slint::ModelRc::default(),
@@ -4439,6 +4909,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app_weak_send = app_weak.clone();
     app.on_send_message(move |content: SharedString| {
         let content_str = content.to_string();
+        let reply_to_message_id = app_weak_send.upgrade()
+            .map(|ui| ui.get_reply_to_message_id().to_string())
+            .unwrap_or_default();
         let channel_id = active_channel_msg.lock().unwrap().clone();
         invalidate_message_cache(&channel_id);
         let http_opt = http_client_msg.lock().unwrap().as_ref().cloned();
@@ -4447,14 +4920,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(http) = http_opt {
             if files.is_empty() {
                 tokio::spawn(async move {
-                    let _ = http.send_message(&channel_id, &content_str).await;
+                    let result = if reply_to_message_id.is_empty() {
+                        http.send_message(&channel_id, &content_str).await
+                    } else {
+                        http.send_message_reply(&channel_id, &content_str, &reply_to_message_id).await
+                    };
+                    if let Err(error) = result {
+                        warn!("Failed to send message: {}", error);
+                    }
                 });
                 return;
             }
             let app_w = app_weak_send.clone();
             crate::ui::uploads::refresh_ui(&app_w, crate::ui::uploads::sending_text(files.len()));
             tokio::spawn(async move {
-                let status = match http.send_message_with_files(&channel_id, &content_str, &files).await {
+                let reply_id = (!reply_to_message_id.is_empty()).then_some(reply_to_message_id.as_str());
+                let status = match http.send_message_with_files(&channel_id, &content_str, &files, reply_id).await {
                     Ok(()) => String::new(),
                     Err(413) => crate::ui::uploads::too_large_text(),
                     Err(code) => crate::ui::uploads::failed_text(&if code == 0 { "network".to_string() } else { format!("HTTP {}", code) }),
@@ -4466,6 +4947,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
         }
+    });
+
+    let http_client_delete = Arc::clone(&http_client);
+    let active_channel_delete = Arc::clone(&active_channel_id);
+    let app_weak_delete = app_weak.clone();
+    app.on_delete_message(move |message_id: SharedString| {
+        let channel_id = active_channel_delete.lock().unwrap().clone();
+        let message_id = message_id.to_string();
+        let http = http_client_delete.lock().unwrap().as_ref().cloned();
+        let Some(http) = http else { return };
+        let app_w = app_weak_delete.clone();
+        tokio::spawn(async move {
+            match http.delete_message(&channel_id, &message_id).await {
+                Ok(()) => invalidate_message_cache(&channel_id),
+                Err(error) => {
+                    warn!("Failed to delete Discord message {}: {}", message_id, error);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            ui.set_titlebar_error(format!("Delete failed: {}", error).into());
+                        }
+                    });
+                }
+            }
+        });
     });
 
     let app_weak_pick = app_weak.clone();
@@ -4980,7 +5485,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     });
                 }
-                GatewayEvent::MessageCreated { id, channel_id, author, author_id, created_at, avatar_url, is_bot, content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments, is_self } => {
+                GatewayEvent::MessageCreated { id, channel_id, author, author_id, created_at, avatar_url, is_bot, content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments, reactions, is_self } => {
                     invalidate_message_cache(&channel_id);
                     // Deduplicação: ignora se esta mensagem já foi processada anteriormente
                     if !id.is_empty() && crate::ui::helpers::mark_msg_seen(&id) {
@@ -5056,6 +5561,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = app_weak_inner.upgrade() {
+                                let was_at_bottom = ui.get_chat_is_at_bottom();
                                 let mut current_msgs: Vec<ChatMessage> = ui.get_messages().iter().collect();
 
                                 let slint_cmds: Vec<slint::SharedString> = commands.into_iter().map(|c| c.into()).collect();
@@ -5084,6 +5590,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     links: slint::ModelRc::from(links_model),
                                     buttons: map_message_buttons(&buttons, &channel_id, &app_weak_inner),
                                     attachments: map_message_attachments(&attachments, &app_weak_inner),
+                                    reactions: crate::ui::helpers::map_message_reactions(&reactions, &channel_id, &app_weak_inner),
                                     timestamp: crate::utils::i18n_ui::ui_text().now_label.into(),
                                     ..Default::default()
                                 };
@@ -5103,7 +5610,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     model.push(appended);
                                     // Bounded while the reader is at the bottom; the rows that
                                     // leave are above the viewport and "load older" brings them back.
-                                    if ui.get_chat_is_at_bottom()
+                                    if was_at_bottom
                                         && crate::ui::message_grouping::trim_chat_window_and_rebase(model, &channel_id)
                                     {
                                         ui.set_has_more_older_messages(true);
@@ -5113,12 +5620,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     ui.set_messages(std::rc::Rc::new(slint::VecModel::from(current_msgs)).into());
                                 }
 
-                                request_chat_scroll_to_bottom(app_weak_inner.clone());
+                                if was_at_bottom {
+                                    request_chat_scroll_to_bottom(app_weak_inner.clone());
+                                }
                             }
                         });
                     }
                 }
-                GatewayEvent::MessageUpdated { id, channel_id, content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments } => {
+                GatewayEvent::MessageUpdated { id, channel_id, content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments, reactions } => {
                     invalidate_message_cache(&channel_id);
                     let current_active_ch = active_channel_inner.lock().unwrap().clone();
                     // Hidden: the open channel is refetched when the window comes back.
@@ -5162,6 +5671,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     msg.links = slint::ModelRc::from(links_model.clone());
                                     msg.buttons = map_message_buttons(&buttons, &channel_id, &app_weak_inner);
                                     msg.attachments = map_message_attachments(&attachments, &app_weak_inner);
+                                    if let Some(reactions) = &reactions {
+                                        msg.reactions = crate::ui::helpers::map_message_reactions(reactions, &channel_id, &app_weak_inner);
+                                    }
                                     found = true;
                                     break;
                                 }
@@ -5194,6 +5706,58 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             regroup_messages(&mut current_msgs);
                             let model = std::rc::Rc::new(slint::VecModel::from(current_msgs));
                             ui.set_messages(model.into());
+                        }
+                    });
+                }
+                GatewayEvent::ReactionAdded { message_id, channel_id, emoji_name, emoji_id, user_is_self, count } => {
+                    invalidate_message_cache(&channel_id);
+                    let active = active_channel_inner.lock().unwrap().clone();
+                    if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let app_w = app_weak_inner.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            apply_gateway_reaction_update(&ui, &channel_id, &message_id, &emoji_name, &emoji_id, true, user_is_self, count, false, false, &app_w);
+                        }
+                    });
+                }
+                GatewayEvent::ReactionRemoved { message_id, channel_id, emoji_name, emoji_id, user_is_self } => {
+                    invalidate_message_cache(&channel_id);
+                    let active = active_channel_inner.lock().unwrap().clone();
+                    if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let app_w = app_weak_inner.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            apply_gateway_reaction_update(&ui, &channel_id, &message_id, &emoji_name, &emoji_id, false, user_is_self, None, false, false, &app_w);
+                        }
+                    });
+                }
+                GatewayEvent::ReactionsRemovedAll { message_id, channel_id } => {
+                    invalidate_message_cache(&channel_id);
+                    let active = active_channel_inner.lock().unwrap().clone();
+                    if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let app_w = app_weak_inner.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            apply_gateway_reaction_update(&ui, &channel_id, &message_id, "", "", false, false, None, true, false, &app_w);
+                        }
+                    });
+                }
+                GatewayEvent::ReactionRemovedEmoji { message_id, channel_id, emoji_name, emoji_id } => {
+                    invalidate_message_cache(&channel_id);
+                    let active = active_channel_inner.lock().unwrap().clone();
+                    if channel_id != active || !APP_IS_VISIBLE.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let app_w = app_weak_inner.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = app_w.upgrade() {
+                            apply_gateway_reaction_update(&ui, &channel_id, &message_id, &emoji_name, &emoji_id, false, false, None, false, true, &app_w);
                         }
                     });
                 }

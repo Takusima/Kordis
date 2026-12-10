@@ -146,9 +146,9 @@ fn close_ends_session(code: u16) -> bool {
     matches!(code, 4004 | 4007 | 4009 | 4010 | 4011 | 4012 | 4013 | 4014)
 }
 
-/// Dispatch events this client acts on. The others (presences, typing, reactions, member
-/// updates...: most of what a big account receives) are dropped after reading their
-/// header, without building a JSON tree for their payload.
+/// Dispatch events this client acts on. Unused event families (presences, typing,
+/// member updates...) are dropped after reading their header, without building a JSON
+/// tree for their payload.
 const HANDLED_EVENTS: &[&str] = &[
     "READY",
     "READY_SUPPLEMENTAL",
@@ -164,6 +164,10 @@ const HANDLED_EVENTS: &[&str] = &[
     "MESSAGE_CREATE",
     "MESSAGE_UPDATE",
     "MESSAGE_DELETE",
+    "MESSAGE_REACTION_ADD",
+    "MESSAGE_REACTION_REMOVE",
+    "MESSAGE_REACTION_REMOVE_ALL",
+    "MESSAGE_REACTION_REMOVE_EMOJI",
     "CALL_CREATE",
     "CALL_UPDATE",
     "CALL_DELETE",
@@ -1121,6 +1125,7 @@ impl GatewayClient {
 
                     let author = format_discord_author(&v["d"]);
                     let (content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments) = format_discord_message_parts(&v["d"]);
+                    let reactions = format_message_reactions(&v["d"]);
                     let created_at = v["d"]["timestamp"].as_str().unwrap_or("").to_string();
                     let avatar_url = crate::ui::message_grouping::avatar_url_for_message(&v["d"]);
                     let is_bot = v["d"]["author"]["bot"].as_bool().unwrap_or(false);
@@ -1151,6 +1156,7 @@ impl GatewayClient {
                         links,
                         buttons,
                         attachments,
+                        reactions,
                         is_self,
                     }).await;
                 }
@@ -1158,6 +1164,7 @@ impl GatewayClient {
                     let id = v["d"]["id"].as_str().unwrap_or("").to_string();
                     let channel_id = v["d"]["channel_id"].as_str().unwrap_or("").to_string();
                     let (content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments) = format_discord_message_parts(&v["d"]);
+                    let reactions = v["d"].get("reactions").map(|_| format_message_reactions(&v["d"]));
 
                     let _ = self.event_tx.send(GatewayEvent::MessageUpdated {
                         id,
@@ -1176,12 +1183,54 @@ impl GatewayClient {
                         links,
                         buttons,
                         attachments,
+                        reactions,
                     }).await;
                 }
                 "MESSAGE_DELETE" => {
                     let id = v["d"]["id"].as_str().unwrap_or("").to_string();
                     let channel_id = v["d"]["channel_id"].as_str().unwrap_or("").to_string();
                     let _ = self.event_tx.send(GatewayEvent::MessageDeleted { id, channel_id }).await;
+                }
+                "MESSAGE_REACTION_ADD" => {
+                    let data = &v["d"];
+                    let user_id = data["user_id"].as_str().unwrap_or("");
+                    let my_uid = self.user_id.lock().unwrap().clone().unwrap_or_default();
+                    let _ = self.event_tx.send(GatewayEvent::ReactionAdded {
+                        message_id: data["message_id"].as_str().unwrap_or("").to_string(),
+                        channel_id: data["channel_id"].as_str().unwrap_or("").to_string(),
+                        emoji_name: data["emoji"]["name"].as_str().unwrap_or("").to_string(),
+                        emoji_id: data["emoji"]["id"].as_str().unwrap_or("").to_string(),
+                        user_is_self: !my_uid.is_empty() && user_id == my_uid,
+                        count: data["count"].as_i64().map(|n| n.clamp(0, i32::MAX as i64) as i32),
+                    }).await;
+                }
+                "MESSAGE_REACTION_REMOVE" => {
+                    let data = &v["d"];
+                    let user_id = data["user_id"].as_str().unwrap_or("");
+                    let my_uid = self.user_id.lock().unwrap().clone().unwrap_or_default();
+                    let _ = self.event_tx.send(GatewayEvent::ReactionRemoved {
+                        message_id: data["message_id"].as_str().unwrap_or("").to_string(),
+                        channel_id: data["channel_id"].as_str().unwrap_or("").to_string(),
+                        emoji_name: data["emoji"]["name"].as_str().unwrap_or("").to_string(),
+                        emoji_id: data["emoji"]["id"].as_str().unwrap_or("").to_string(),
+                        user_is_self: !my_uid.is_empty() && user_id == my_uid,
+                    }).await;
+                }
+                "MESSAGE_REACTION_REMOVE_ALL" => {
+                    let data = &v["d"];
+                    let _ = self.event_tx.send(GatewayEvent::ReactionsRemovedAll {
+                        message_id: data["message_id"].as_str().unwrap_or("").to_string(),
+                        channel_id: data["channel_id"].as_str().unwrap_or("").to_string(),
+                    }).await;
+                }
+                "MESSAGE_REACTION_REMOVE_EMOJI" => {
+                    let data = &v["d"];
+                    let _ = self.event_tx.send(GatewayEvent::ReactionRemovedEmoji {
+                        message_id: data["message_id"].as_str().unwrap_or("").to_string(),
+                        channel_id: data["channel_id"].as_str().unwrap_or("").to_string(),
+                        emoji_name: data["emoji"]["name"].as_str().unwrap_or("").to_string(),
+                        emoji_id: data["emoji"]["id"].as_str().unwrap_or("").to_string(),
+                    }).await;
                 }
                 "CALL_CREATE" | "CALL_UPDATE" => {
                     let channel_id = v["d"]["channel_id"].as_str().unwrap_or("").to_string();

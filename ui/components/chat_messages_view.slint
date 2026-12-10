@@ -93,6 +93,15 @@ export struct MessageButton {
     is_disabled: bool,
 }
 
+export struct MessageReaction {
+    emoji_name: string,
+    emoji_id: string,
+    emoji_img: image,
+    has_emoji_image: bool,
+    count: int,
+    me: bool,
+}
+
 export struct ChatMessage {
     id: string,
     author: string,
@@ -120,6 +129,7 @@ export struct ChatMessage {
     links: [LinkItem],
     buttons: [MessageButton],
     attachments: [MessageAttachment],
+    reactions: [MessageReaction],
     invites: [InviteCard],
 }
 
@@ -130,9 +140,30 @@ export component ChatMessagesView inherits Rectangle {
     in-out property <string> tr_replying_to: "Replying to ";
     in-out property <length> scroll_y: 0px;
     in-out property <int> scroll_trigger: 0;
+    // Stay pinned to the newest message only if the user was already at bottom.
+    property <bool> stick_to_bottom: true;
+    property <bool> pending_auto_scroll: false;
+    in property <int> preserve_scroll_trigger: 0;
+    property <length> prepend_previous_content_height: 0px;
+    property <length> prepend_previous_scroll_y: 0px;
+    property <bool> preserve_scroll_after_prepend: false;
+    property <bool> context_menu_open: false;
+    property <bool> context_menu_confirm_delete: false;
+    property <string> context_menu_message_id: "";
+    property <string> context_menu_message_author: "";
+    property <string> context_menu_message_content: "";
+    property <length> context_menu_x: 0px;
+    property <length> context_menu_y: 0px;
     callback load_older_messages();
     callback open_link(string);
     callback download_attachment(string, string, string);
+    callback open_image_viewer(string, string, string, image, string);
+    callback open_profile(string);
+    callback toggle_message_reaction(string, string, string, bool);
+    callback add_message_reaction(string);
+    callback reply_to_message(string, string);
+    callback delete_message(string);
+    callback copy_message(string);
     // Plays or stops an audio attachment inside the app (by its URL).
     callback play_audio(string);
     in property <image> playing_video_frame;
@@ -148,6 +179,15 @@ export component ChatMessagesView inherits Rectangle {
 
     changed scroll_trigger => {
         root.scroll_to_bottom();
+        root.stick_to_bottom = true;
+    }
+
+    changed messages => {
+        root.pending_auto_scroll = root.stick_to_bottom;
+    }
+
+    changed preserve_scroll_trigger => {
+        root.preserve_scroll_on_prepend();
     }
 
     public function scroll_to_bottom() {
@@ -158,11 +198,58 @@ export component ChatMessagesView inherits Rectangle {
         }
     }
 
-    public function is_at_bottom() -> bool {
-        (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
+    public function scroll_to_top() {
+        scroll_y = 0px;
     }
 
-    out property <bool> at_bottom: (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
+    public function is_at_bottom() -> bool {
+        msg_scroll.viewport-height <= msg_scroll.visible-height + 1px
+            || (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
+    }
+
+    out property <length> content_height: msg_scroll.viewport-height;
+    changed content_height => {
+        if (root.preserve_scroll_after_prepend) {
+            let added_height = max(0px, root.content_height - root.prepend_previous_content_height);
+            root.scroll_y = root.prepend_previous_scroll_y - added_height;
+            root.preserve_scroll_after_prepend = false;
+        } else if (root.pending_auto_scroll) {
+            root.scroll_to_bottom();
+        }
+        root.pending_auto_scroll = false;
+    }
+
+    public function preserve_scroll_on_prepend() {
+        root.prepend_previous_content_height = msg_scroll.viewport-height;
+        root.prepend_previous_scroll_y = root.scroll_y;
+        root.preserve_scroll_after_prepend = true;
+    }
+
+    public function show_message_context(message_id: string, author: string, content: string, x: length, y: length) {
+        root.context_menu_message_id = message_id;
+        root.context_menu_message_author = author;
+        root.context_menu_message_content = content;
+        root.context_menu_confirm_delete = false;
+        root.context_menu_x = min(max(x, 0px), max(0px, root.width - 192px));
+        root.context_menu_y = min(max(y, 0px), max(0px, root.height - 120px));
+        root.context_menu_open = true;
+    }
+
+    out property <bool> at_bottom: msg_scroll.viewport-height <= msg_scroll.visible-height + 1px
+        || (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
+
+    changed scroll_y => {
+        root.stick_to_bottom = root.is_at_bottom();
+        // The menu is anchored to the message row; close it as soon as the
+        // chat scrolls so it cannot drift away from the message.
+        root.context_menu_open = false;
+        root.context_menu_confirm_delete = false;
+        if (root.has_more_older_messages && !root.is_loading_older_messages
+            && root.scroll_y >= -12px
+            && msg_scroll.viewport-height > msg_scroll.visible-height + 1px) {
+            root.load_older_messages();
+        }
+    }
 
     changed at_bottom => {
         root.bottom_state_changed(at_bottom);
@@ -255,6 +342,17 @@ export component ChatMessagesView inherits Rectangle {
                 row_hover := TouchArea {
                     width: 100%;
                     height: 100%;
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                            root.show_message_context(
+                                msg.id,
+                                msg.author,
+                                msg.content,
+                                self.absolute-position.x + self.mouse-x - root.absolute-position.x,
+                                self.absolute-position.y + self.mouse-y - root.absolute-position.y
+                            );
+                        }
+                    }
                 }
 
                 // Group headers already carry their full timestamp beside the name;
@@ -290,6 +388,10 @@ export component ChatMessagesView inherits Rectangle {
                         width: 36px;
                         height: 36px;
                         image-fit: cover;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.context_menu_open = false; root.open_profile(msg.author_id); }
                     }
                 }
 
@@ -1167,64 +1269,46 @@ export component ChatMessagesView inherits Rectangle {
                                 width: 100%;
                                 height: 100%;
                                 source: att.preview_img;
-                                image-fit: cover;
+                                // Preserve the complete source image in the chat feed.
+                                // "cover" crops portrait and landscape previews before
+                                // the full-resolution viewer is opened.
+                                image-fit: contain;
                             }
 
-                            // 3. Darkened overlay for preview state
+                            // Images are previewed inline; clicking opens the in-app viewer.
+                            if att.is_image : TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.open_image_viewer(
+                                        att.id,
+                                        att.filename,
+                                        att.url,
+                                        att.is_downloaded ? att.full_img : att.preview_img,
+                                        msg.id
+                                    );
+                                }
+                            }
+
+                            // Keep the original-download action available without covering the image.
                             if att.is_image && !att.is_downloaded : Rectangle {
-                                width: 100%;
-                                height: 100%;
-                                background: AppTheme.surface-backdrop;
-                            }
-
-                            // 4. Rounded Rectangle Download Button in the center (when not downloaded)
-                            if att.is_image && !att.is_downloaded : VerticalLayout {
-                                alignment: center;
-                                HorizontalLayout {
-                                    alignment: center;
-                                    Rectangle {
-                                        height: 38px;
-                                        background: dl_ta.has-hover ? AppTheme.accent-hover : AppTheme.media-action-background;
-                                        border-radius: 8px;
-                                        border-width: 1px;
-                                        border-color: AppTheme.accent;
-
-                                        HorizontalLayout {
-                                            padding-left: 16px;
-                                            padding-right: 16px;
-                                            spacing: 10px;
-                                            alignment: center;
-
-                                            VerticalLayout {
-                                                alignment: center;
-                                                Image {
-                                                    source: @image-url("../../assets/arrow-down.svg");
-                                                    width: 14px;
-                                                    height: 14px;
-                                                    colorize: AppTheme.text-on-accent;
-                                                    image-fit: contain;
-                                                }
-                                            }
-
-                                            VerticalLayout {
-                                                alignment: center;
-                                                Text {
-                                                    text: att.is_loading ? Tr.downloading : (att.size_str != "" ? (Tr.download_image_size + att.size_str + ")") : Tr.download_image);
-                                                    color: AppTheme.text-on-accent;
-                                                    font-size: TypeScale.body;
-                                                    font-weight: 600;
-                                                    vertical-alignment: center;
-                                                }
-                                            }
-                                        }
-
-                                        dl_ta := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => {
-                                                if (!att.is_loading) {
-                                                    root.download_attachment(att.id, att.filename, att.url);
-                                                }
-                                            }
+                                x: parent.width - 38px;
+                                y: 6px;
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 6px;
+                                background: download_ta.has-hover ? AppTheme.surface-elevated : AppTheme.surface-media-overlay;
+                                Image {
+                                    source: @image-url("../../assets/arrow-down.svg");
+                                    width: 14px;
+                                    height: 14px;
+                                    colorize: #ffffff;
+                                    image-fit: contain;
+                                }
+                                download_ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if (!att.is_loading) {
+                                            root.download_attachment(att.id, att.filename, att.url);
                                         }
                                     }
                                 }
@@ -1266,7 +1350,7 @@ export component ChatMessagesView inherits Rectangle {
                                 height: 48px;
                                 mouse-cursor: pointer;
                                 clicked => {
-                                    if (att.is_audio) {
+                                    if (att.is_audio || att.is_video) {
                                         root.play_audio(att.url);
                                     } else {
                                         root.open_link(att.url);
@@ -1283,7 +1367,7 @@ export component ChatMessagesView inherits Rectangle {
                                 spacing: 10px;
                                 alignment: center;
 
-                                if !att.is_audio : VerticalLayout {
+                                if !att.is_audio && !att.is_video : VerticalLayout {
                                     alignment: center;
                                     Image {
                                         source: @image-url("../../assets/external-link.svg");
@@ -1293,7 +1377,7 @@ export component ChatMessagesView inherits Rectangle {
                                     }
                                 }
 
-                                if att.is_audio : Text {
+                                if att.is_audio || att.is_video : Text {
                                     width: 16px;
                                     text: root.playing_audio_url == att.url ? "■" : "▶";
                                     color: AppTheme.accent-link-hover;
@@ -1371,6 +1455,67 @@ export component ChatMessagesView inherits Rectangle {
                         }
                     }
 
+                    // Reaction chips follow the existing compact message-card visual language.
+                    if msg.reactions.length > 0 || !is-collapsed : HorizontalLayout {
+                        spacing: 4px;
+                        padding-top: 4px;
+                        padding-bottom: 2px;
+                        alignment: start;
+                        for reaction in msg.reactions : Rectangle {
+                            height: 26px;
+                            border-radius: 8px;
+                            background: reaction.me ? AppTheme.accent-subtle : (reaction_ta.has-hover ? AppTheme.interactive-hover : AppTheme.surface-input);
+                            border-width: reaction.me ? 1px : 0px;
+                            border-color: reaction.me ? AppTheme.accent-border-muted : transparent;
+                            HorizontalLayout {
+                                padding-left: 7px;
+                                padding-right: 7px;
+                                spacing: 5px;
+                                alignment: center;
+                                if reaction.has-emoji-image : Image {
+                                    source: reaction.emoji-img;
+                                    width: 16px;
+                                    height: 16px;
+                                    image-fit: contain;
+                                }
+                                if !reaction.has-emoji-image : Text {
+                                    text: reaction.emoji_name;
+                                    font-size: TypeScale.small;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: reaction.count;
+                                    color: reaction.me ? AppTheme.accent-soft : AppTheme.text-secondary;
+                                    font-size: TypeScale.caption;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            reaction_ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.toggle_message_reaction(msg.id, reaction.emoji_name, reaction.emoji_id, reaction.me);
+                                }
+                            }
+                        }
+                        Rectangle {
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 8px;
+                            background: add_reaction_ta.has-hover ? AppTheme.interactive-hover : AppTheme.surface-input;
+                            Text {
+                                text: "+";
+                                color: AppTheme.text-secondary;
+                                font-size: TypeScale.body;
+                                font-weight: 600;
+                            }
+                            add_reaction_ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.add_message_reaction(msg.id); }
+                            }
+                        }
+                    }
+
                     if msg.links.length > 0 && !is-collapsed : VerticalLayout {
                         spacing: 4px;
                         padding-top: 4px;
@@ -1414,4 +1559,139 @@ export component ChatMessagesView inherits Rectangle {
             }
         }
     }
+    if !root.at_bottom : Rectangle {
+        x: root.width - 132px;
+        y: root.height - 46px;
+        width: 120px;
+        height: 32px;
+        border-radius: 16px;
+        background: AppTheme.surface-sidebar;
+        border-width: 1px;
+        border-color: AppTheme.border-subtle;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000055;
+        Text {
+            text: "↓ В конец";
+            color: AppTheme.text-primary;
+            font-size: TypeScale.caption;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.scroll_to_bottom(); }
+        }
+    }
+
+    if root.context_menu_open : Rectangle {
+        x: root.context_menu_x;
+        y: root.context_menu_y;
+        width: 184px;
+        height: root.context_menu_confirm_delete ? 92px : 146px;
+        border-radius: 8px;
+        background: AppTheme.surface-sidebar;
+        border-width: 1px;
+        border-color: AppTheme.border-subtle;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #00000066;
+
+        if !root.context_menu_confirm_delete : VerticalLayout {
+            padding: 5px;
+            spacing: 2px;
+            Rectangle {
+                height: 30px;
+                border-radius: 5px;
+                background: reply_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                Text { x: 10px; text: "Ответить"; color: AppTheme.text-primary; font-size: TypeScale.small; vertical-alignment: center; }
+                reply_ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.reply_to_message(root.context_menu_message_id, root.context_menu_message_author);
+                        root.context_menu_open = false;
+                    }
+                }
+            }
+            Rectangle {
+                height: 30px;
+                border-radius: 5px;
+                background: delete_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                Text { x: 10px; text: "Удалить сообщение"; color: AppTheme.danger; font-size: TypeScale.small; font-weight: 600; vertical-alignment: center; }
+                delete_ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.context_menu_confirm_delete = true; }
+                }
+            }
+            Rectangle {
+                height: 30px;
+                border-radius: 5px;
+                background: copy_message_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                Text { x: 10px; text: "Копировать сообщение"; color: AppTheme.text-primary; font-size: TypeScale.small; vertical-alignment: center; }
+                copy_message_ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.copy_message(root.context_menu_message_content);
+                        root.context_menu_open = false;
+                    }
+                }
+            }
+            Rectangle {
+                height: 30px;
+                border-radius: 5px;
+                background: context_reaction_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                Text { x: 10px; text: "Добавить реакцию"; color: AppTheme.text-primary; font-size: TypeScale.small; vertical-alignment: center; }
+                context_reaction_ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.add_message_reaction(root.context_menu_message_id);
+                        root.context_menu_open = false;
+                    }
+                }
+            }
+        }
+
+        if root.context_menu_confirm_delete : VerticalLayout {
+            padding: 8px;
+            spacing: 8px;
+            Text {
+                text: "Удалить это сообщение?";
+                color: AppTheme.text-primary;
+                font-size: TypeScale.small;
+                font-weight: 600;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 30px;
+                    horizontal-stretch: 1;
+                    border-radius: 5px;
+                    background: cancel_delete_ta.has-hover ? AppTheme.interactive-hover : AppTheme.surface-elevated;
+                    Text { text: "Отмена"; color: AppTheme.text-secondary; font-size: TypeScale.caption; }
+                    cancel_delete_ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.context_menu_confirm_delete = false;
+                            root.context_menu_open = false;
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 30px;
+                    horizontal-stretch: 1;
+                    border-radius: 5px;
+                    background: confirm_delete_ta.has-hover ? AppTheme.danger : AppTheme.danger-action-faint;
+                    Text { text: "Удалить"; color: AppTheme.text-primary; font-size: TypeScale.caption; font-weight: 600; }
+                    confirm_delete_ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.delete_message(root.context_menu_message_id);
+                            root.context_menu_confirm_delete = false;
+                            root.context_menu_open = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 }

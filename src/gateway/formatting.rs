@@ -405,15 +405,34 @@ pub fn is_emoji_char(c: char) -> bool {
     )
 }
 
+fn is_regional_indicator(c: char) -> bool {
+    (0x1f1e6..=0x1f1ff).contains(&(c as u32))
+}
+
 pub fn find_next_unicode_emoji(s: &str) -> Option<(usize, usize, String, String)> {
     let mut char_indices = s.char_indices().peekable();
     while let Some((idx, c)) = char_indices.next() {
-        if is_emoji_char(c) {
+        let suffix = &s[idx + c.len_utf8()..];
+        let is_keycap_start = matches!(c, '0'..='9' | '#' | '*')
+            && (suffix.starts_with("\u{fe0f}\u{20e3}") || suffix.starts_with('\u{20e3}'));
+        if is_emoji_char(c) || is_keycap_start {
             let mut end_idx = idx + c.len_utf8();
             let mut emoji_chars = vec![c];
 
             while let Some(&(next_idx, next_c)) = char_indices.peek() {
-                if next_c == '\u{fe0f}' || next_c == '\u{fe0e}' || next_c == '\u{200d}' || (0x1f3fb..=0x1f3ff).contains(&(next_c as u32)) || (is_emoji_char(next_c) && emoji_chars.last() == Some(&'\u{200d}')) {
+                let is_flag_pair = emoji_chars.len() == 1
+                    && is_regional_indicator(c)
+                    && is_regional_indicator(next_c);
+                let is_tag_character = (0xe0020..=0xe007f).contains(&(next_c as u32));
+                if next_c == '\u{fe0f}'
+                    || next_c == '\u{fe0e}'
+                    || next_c == '\u{200d}'
+                    || next_c == '\u{20e3}'
+                    || (0x1f3fb..=0x1f3ff).contains(&(next_c as u32))
+                    || is_tag_character
+                    || is_flag_pair
+                    || (is_emoji_char(next_c) && emoji_chars.last() == Some(&'\u{200d}'))
+                {
                     char_indices.next();
                     end_idx = next_idx + next_c.len_utf8();
                     emoji_chars.push(next_c);
@@ -433,7 +452,6 @@ pub fn find_next_unicode_emoji(s: &str) -> Option<(usize, usize, String, String)
     }
     None
 }
-
 fn push_text_before_cmd(before: &str, line_blocks: &mut Vec<MessageBlockData>, lines: &mut Vec<MessageLineData>) {
     let trimmed = before.trim();
     if trimmed.is_empty() {
@@ -625,14 +643,10 @@ fn parse_text_into_lines_inner(input: &str, links: &mut Vec<LinkData>) -> Vec<Me
             if let Some(idx) = next_cmd { candidates.push((idx, "cmd")); }
             if let Some((idx, _)) = next_emoji { candidates.push((idx, "emoji")); }
             if let Some(idx) = next_raw_url { candidates.push((idx, "raw_url")); }
-            // Only split unicode emojis if it is a standalone jumbo emoji on the line.
-            // Inline unicode emojis in prose render natively with system fonts in Text with word-wrap!
-            if is_first_block {
-                if let Some((idx, len, _, _)) = next_unicode {
-                    if idx == 0 && rem.len() == len {
-                        candidates.push((idx, "unicode_emoji"));
-                    }
-                }
+            // Split Unicode emoji out of mixed prose as well, so they use the
+            // same colour Twemoji images on every system instead of font fallback.
+            if let Some((idx, _, _, _)) = next_unicode {
+                candidates.push((idx, "unicode_emoji"));
             }
 
             if candidates.is_empty() {
@@ -903,9 +917,14 @@ fn parse_text_into_lines_inner(input: &str, links: &mut Vec<LinkData>) -> Vec<Me
                 "unicode_emoji" => {
                     if let Some((u_idx, u_len, u_text, u_id)) = find_next_unicode_emoji(rem) {
                         let before = &rem[..u_idx];
-                        if !before.is_empty() {
+                        let before_text = if is_first_block && !prefix.is_empty() {
+                            format!("{}{}", prefix, parse_discord_markdown(before))
+                        } else {
+                            parse_discord_markdown(before)
+                        };
+                        if !before_text.is_empty() {
                             line_blocks.push(MessageBlockData {
-                                text: parse_discord_markdown(before),
+                                text: before_text,
                                 is_link: false,
                                 is_command: false,
                                 is_emoji: false,
@@ -914,6 +933,7 @@ fn parse_text_into_lines_inner(input: &str, links: &mut Vec<LinkData>) -> Vec<Me
                                 command_name: String::new(),
                             });
                         }
+                        is_first_block = false;
                         line_blocks.push(MessageBlockData {
                             text: u_text,
                             is_link: false,
@@ -1127,6 +1147,24 @@ pub fn extract_commands_from_text(text: &str, commands: &mut Vec<String>) {
     }
 }
 
+/// Extract reaction counts and the current user's own-reaction flag from a Discord message.
+pub fn format_message_reactions(m: &Value) -> Vec<MessageReactionData> {
+    m["reactions"].as_array().into_iter().flatten().filter_map(|reaction| {
+        let emoji = &reaction["emoji"];
+        let emoji_name = emoji["name"].as_str()?.to_string();
+        let count = reaction["count"].as_i64().unwrap_or(0).clamp(0, i32::MAX as i64) as i32;
+        if count == 0 {
+            return None;
+        }
+        Some(MessageReactionData {
+            emoji_name,
+            emoji_id: emoji["id"].as_str().unwrap_or("").to_string(),
+            count,
+            me: reaction["me"].as_bool().unwrap_or(false),
+        })
+    }).collect()
+}
+
 pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<MessageLineData>, String, Vec<MessageLineData>, String, String, String, String, String, String, Vec<LinkData>, Vec<MessageButtonData>, Vec<MessageAttachmentData>) {
     let mut content_parts: Vec<String> = Vec::new();
     let mut commands: Vec<String> = Vec::new();
@@ -1280,18 +1318,10 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
         content_parts.push(poll_str);
     }
 
-    // Sticker handling (m["sticker_items"])
-    if let Some(stickers) = m.get("sticker_items").and_then(|s| s.as_array()) {
-        for sticker in stickers {
-            if let Some(name) = sticker.get("name").and_then(|n| n.as_str()) {
-                content_parts.push(format!("🏷️ [Figurinha: {}]", name));
-            }
-        }
-    }
-
     // 2. Embeds → go into embed_content & embed_lines
     if let Some(embeds) = m["embeds"].as_array() {
-        for embed in embeds {
+        let message_id = m["id"].as_str().unwrap_or("unknown");
+        for (embed_index, embed) in embeds.iter().enumerate() {
             let mut ep: Vec<String> = Vec::new();
 
             // Embed author
@@ -1437,13 +1467,31 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
                 }
             }
 
-            // Embed thumbnail
+            // Embed thumbnails are often the poster image for video embeds (YouTube, etc.).
+            // Route them through the same bounded preview cache as regular image attachments.
             if let Some(thumb_url) = embed["thumbnail"]["url"].as_str() {
                 if !thumb_url.is_empty() {
+                    let proxy_thumb = embed["thumbnail"]["proxy_url"].as_str().unwrap_or(thumb_url);
+                    let width = embed["thumbnail"]["width"].as_i64().unwrap_or(0) as i32;
+                    let height = embed["thumbnail"]["height"].as_i64().unwrap_or(0) as i32;
                     links.push(LinkData {
                         label: "Ver Miniatura do Embed".to_string(),
                         url: thumb_url.to_string(),
                     });
+                    if !attachments_list.iter().any(|attachment| attachment.url == thumb_url) {
+                        attachments_list.push(MessageAttachmentData {
+                            id: format!("embed_thumb_{}_{}", message_id, embed_index),
+                            filename: "embed_thumbnail.png".to_string(),
+                            url: thumb_url.to_string(),
+                            proxy_url: proxy_thumb.to_string(),
+                            size_bytes: 0,
+                            size_str: String::new(),
+                            width,
+                            height,
+                            content_type: "image/png".to_string(),
+                            is_image: true,
+                        });
+                    }
                     if ep.is_empty() && embed.get("title").is_none() && embed.get("description").is_none() && embed.get("image").is_none() {
                         ep.push(format!("🖼️ [Miniatura: {}]", thumb_url));
                     }
@@ -1510,13 +1558,17 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
                 || filename.ends_with(".webp") 
                 || filename.ends_with(".gif");
 
+            let is_video = content_type.starts_with("video/")
+                || [".mp4", ".m4v", ".mov"].iter().any(|extension| filename.to_ascii_lowercase().ends_with(extension));
+
             if is_voice {
                 let dur = duration_secs.map(|d| format!(" ({:.0}s)", d)).unwrap_or_default();
                 content_parts.push(format!("🎤 [{}{}]", crate::utils::i18n_ui::en_pt("Voice message", "Mensagem de Voz"), dur));
+            } else if is_video {
+                // The inline video card is the only representation; don't duplicate it
+                // with a plain-text "[Video: filename]" line above the card.
             } else if !is_image {
-                let label = if content_type.starts_with("video/") {
-                    crate::utils::i18n_ui::en_pt("Video", "Vídeo")
-                } else if content_type.starts_with("audio/") {
+                let label = if content_type.starts_with("audio/") {
                     crate::utils::i18n_ui::en_pt("Audio", "Áudio")
                 } else {
                     crate::utils::i18n_ui::ui_text().attachment_label
@@ -1550,11 +1602,58 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
         }
     }
 
-    // 4. Stickers → content
-    if let Some(stickers) = m["sticker_items"].as_array() {
-        for st in stickers {
-            let st_name = st["name"].as_str().unwrap_or("Sticker");
-            content_parts.push(format!("[Sticker: {}]", st_name));
+    // 4. Stickers → the same bounded image-preview path as image attachments.
+    // PNG/APNG stickers are served as PNG; GIF stickers use Discord's media proxy.
+    // Lottie stickers are JSON animations, which Slint's image renderer cannot display.
+    let message_id = m["id"].as_str().unwrap_or("unknown");
+    let sticker_items = m.get("sticker_items").and_then(|v| v.as_array()).filter(|v| !v.is_empty())
+        .or_else(|| m.get("stickers").and_then(|v| v.as_array()));
+    if let Some(stickers) = sticker_items {
+        for (index, sticker) in stickers.iter().enumerate() {
+            let sticker_id = sticker["id"].as_str().unwrap_or("");
+            let sticker_name = sticker["name"].as_str().unwrap_or("Sticker");
+            let format_type = sticker["format_type"].as_u64().unwrap_or(1);
+
+            if sticker_id.is_empty() {
+                content_parts.push(format!("[Sticker: {}]", sticker_name));
+                continue;
+            }
+
+            let (url, filename, content_type) = match format_type {
+                1 | 2 => (
+                    format!("https://discord.com/stickers/{}.png", sticker_id),
+                    format!("sticker_{}.png", sticker_id),
+                    "image/png",
+                ),
+                4 => (
+                    format!("https://media.discordapp.net/stickers/{}.gif", sticker_id),
+                    format!("sticker_{}.gif", sticker_id),
+                    "image/gif",
+                ),
+                3 => {
+                    content_parts.push(format!("[Sticker: {} — Lottie is not supported]", sticker_name));
+                    continue;
+                }
+                _ => {
+                    content_parts.push(format!("[Sticker: {} — unsupported format]", sticker_name));
+                    continue;
+                }
+            };
+
+            if !attachments_list.iter().any(|attachment| attachment.url == url) {
+                attachments_list.push(MessageAttachmentData {
+                    id: format!("sticker_{}_{}", message_id, index),
+                    filename,
+                    url: url.clone(),
+                    proxy_url: url,
+                    size_bytes: 0,
+                    size_str: String::new(),
+                    width: 160,
+                    height: 160,
+                    content_type: content_type.to_string(),
+                    is_image: true,
+                });
+            }
         }
     }
 
@@ -1958,6 +2057,12 @@ mod tests {
                         "url": "https://cdn.discordapp.com/game-banner.png",
                         "width": 1920,
                         "height": 1080
+                    },
+                    "thumbnail": {
+                        "url": "https://cdn.discordapp.com/game-poster.jpg",
+                        "proxy_url": "https://media.discordapp.net/game-poster.jpg",
+                        "width": 640,
+                        "height": 360
                     }
                 }
             ]
@@ -1967,8 +2072,38 @@ mod tests {
         assert!(content.contains("15s"));
         assert!(!links.iter().any(|l| l.label.contains("15s")));
         assert!(attachments.iter().any(|a| a.is_image && a.url.contains("game-banner.png")));
+        assert!(attachments.iter().any(|a| a.is_image && a.url.contains("game-poster.jpg") && a.width == 640 && a.height == 360));
     }
 
+
+    #[test]
+    fn embed_thumbnail_ids_are_scoped_to_message_and_embed() {
+        let first = json!({
+            "id": "100",
+            "type": 0,
+            "embeds": [
+                { "thumbnail": { "url": "https://cdn.example/first.png" } },
+                { "thumbnail": { "url": "https://cdn.example/second.png" } }
+            ]
+        });
+        let second = json!({
+            "id": "200",
+            "type": 0,
+            "embeds": [
+                { "thumbnail": { "url": "https://cdn.example/third.png" } }
+            ]
+        });
+
+        let first_attachments = format_discord_message_parts(&first).13;
+        let second_attachments = format_discord_message_parts(&second).13;
+
+        assert_eq!(first_attachments.len(), 2);
+        assert_eq!(second_attachments.len(), 1);
+        assert_ne!(first_attachments[0].id, first_attachments[1].id);
+        assert_ne!(first_attachments[0].id, second_attachments[0].id);
+        assert!(first_attachments[0].id.starts_with("embed_thumb_100_"));
+        assert!(second_attachments[0].id.starts_with("embed_thumb_200_"));
+    }
 
     #[test]
     fn angle_bracket_links_become_clickable_links() {
@@ -2014,6 +2149,60 @@ mod tests {
     }
 
 #[cfg(test)]
+mod unicode_emoji_render_tests {
+    use super::*;
+
+    #[test]
+    fn inline_emoji_are_split_into_image_blocks() {
+        let mut links = Vec::new();
+        let lines = parse_text_into_lines("Hello 👋 world 🇸🇪!", &mut links);
+        let blocks = &lines[0].blocks;
+        assert_eq!(blocks.len(), 5, "{blocks:?}");
+        assert!(blocks[1].is_emoji, "{blocks:?}");
+        assert!(blocks[3].is_emoji, "{blocks:?}");
+        assert_eq!(blocks[1].emoji_id, "u_1f44b");
+        assert_eq!(blocks[3].emoji_id, "u_1f1f8-1f1ea");
+    }
+
+    #[test]
+    fn keycap_sequences_are_kept_as_one_emoji() {
+        let (_, _, text, key) = find_next_unicode_emoji("1️⃣").unwrap();
+        assert_eq!(text, "1️⃣");
+        assert_eq!(key, "u_31-20e3");
+    }
+}
+
+#[cfg(test)]
+mod sticker_render_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn png_apng_and_gif_stickers_become_image_attachments() {
+        let source = json!({
+            "id": "900",
+            "type": 0,
+            "sticker_items": [
+                {"id": "11", "name": "wave", "format_type": 1},
+                {"id": "12", "name": "animated", "format_type": 2},
+                {"id": "13", "name": "gif", "format_type": 4},
+                {"id": "14", "name": "lottie", "format_type": 3}
+            ]
+        });
+        let (content, _, _, _, _, _, _, _, _, _, _, _, _, attachments) =
+            format_discord_message_parts(&source);
+
+        assert_eq!(attachments.len(), 3);
+        assert!(attachments[0].url.ends_with("/stickers/11.png"));
+        assert!(attachments[1].url.ends_with("/stickers/12.png"));
+        assert!(attachments[2].url.ends_with("/stickers/13.gif"));
+        assert!(attachments.iter().all(|attachment| attachment.is_image));
+        assert!(!content.contains("Figurinha:"));
+        assert!(content.contains("Lottie is not supported"));
+    }
+}
+
+#[cfg(test)]
 mod spoiler_tests {
     use super::*;
 
@@ -2029,4 +2218,50 @@ mod spoiler_tests {
     }
 }
 
+}
+
+#[cfg(test)]
+mod reaction_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn message_reactions_keep_unicode_custom_emoji_and_self_state() {
+        let message = json!({
+            "reactions": [
+                {
+                    "emoji": { "name": "👍", "id": null },
+                    "count": 2,
+                    "me": true
+                },
+                {
+                    "emoji": { "name": "wave", "id": "123456789" },
+                    "count": 3,
+                    "me": false
+                },
+                {
+                    "emoji": { "name": "unused", "id": null },
+                    "count": 0,
+                    "me": false
+                },
+                {
+                    "emoji": { "id": "missing-name" },
+                    "count": 1,
+                    "me": false
+                }
+            ]
+        });
+
+        let reactions = format_message_reactions(&message);
+
+        assert_eq!(reactions.len(), 2);
+        assert_eq!(reactions[0].emoji_name, "👍");
+        assert!(reactions[0].emoji_id.is_empty());
+        assert_eq!(reactions[0].count, 2);
+        assert!(reactions[0].me);
+        assert_eq!(reactions[1].emoji_name, "wave");
+        assert_eq!(reactions[1].emoji_id, "123456789");
+        assert_eq!(reactions[1].count, 3);
+        assert!(!reactions[1].me);
+    }
 }

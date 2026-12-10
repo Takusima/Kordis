@@ -1,6 +1,7 @@
 #![allow(unused_imports)]
 
 pub mod helpers;
+pub mod theme;
 pub mod data_loader;
 pub mod invite_cards;
 pub mod message_grouping;

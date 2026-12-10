@@ -19,7 +19,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "lib.ps1")
-if (-not $Exe) { $Exe = Join-Path $RepoRoot "target\release\litecord.exe" }
+if (-not $Exe) { $Exe = Join-Path $RepoRoot "target\release\kordis.exe" }
 if (-not $OutDir) { $OutDir = Join-Path $env:TEMP ("litecord-soak-" + (Get-Date -Format "yyyyMMdd-HHmmss")) }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $csv = Join-Path $OutDir "soak.csv"

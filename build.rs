@@ -27,9 +27,9 @@ fn main() {
         .map(|s| s.trim().to_string())
         .unwrap_or_default();
 
-    println!("cargo:rustc-env=LITECORD_GIT_HASH={}", git_hash);
-    println!("cargo:rustc-env=LITECORD_GIT_DIRTY={}", if git_dirty { "true" } else { "false" });
-    println!("cargo:rustc-env=LITECORD_GIT_BRANCH={}", git_branch);
+    println!("cargo:rustc-env=KORDIS_GIT_HASH={}", git_hash);
+    println!("cargo:rustc-env=KORDIS_GIT_DIRTY={}", if git_dirty { "true" } else { "false" });
+    println!("cargo:rustc-env=KORDIS_GIT_BRANCH={}", git_branch);
     // Rerun only when the checked-out commit changes: HEAD (branch switch) and the
     // branch ref (new commit). Watching .git/index re-ran this script, and so
     // recompiled the crate, on every `git add`. The dirty flag is therefore taken
@@ -45,9 +45,11 @@ fn main() {
         let mut res = winres::WindowsResource::new();
         res.set_icon("assets/app_icon.ico");
         res.set_language(0x0409); // English (US) / Neutral
-        res.set("ProductName", "Litecord");
-        res.set("FileDescription", "Litecord - Ultra-Lightweight Discord Client");
-        res.set("LegalCopyright", "Litecord Project");
+        res.set("ProductName", "Kordis");
+        res.set("InternalName", "Kordis");
+        res.set("OriginalFilename", "kordis.exe");
+        res.set("FileDescription", "Kordis - Native Discord Client");
+        res.set("LegalCopyright", "Kordis Project; includes MIT-licensed code from Ak4ai/Litecord");
         if let Err(e) = res.compile() {
             println!("cargo:warning=winres icon compilation failed: {:?}", e);
         }

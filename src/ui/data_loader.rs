@@ -1095,20 +1095,29 @@ fn paint_channel_messages(
                     let author = format_discord_author(m);
                     let (content, commands, content_lines, embed_content, embed_lines, embed_color, embed_footer, code_block, reply_author, reply_content, reply_command, links, buttons, attachments) = format_discord_message_parts(m);
 
-                    let slint_cmds: Vec<slint::SharedString> = commands.into_iter().map(|c| c.into()).collect();
-                    let commands_model = std::rc::Rc::new(slint::VecModel::from(slint_cmds));
+                    let commands_model = if commands.is_empty() {
+                        slint::ModelRc::default()
+                    } else {
+                        let slint_cmds: Vec<slint::SharedString> =
+                            commands.into_iter().map(Into::into).collect();
+                        slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(slint_cmds)))
+                    };
 
-                    let slint_links: Vec<LinkItem> = links.iter().map(|l| LinkItem {
-                        label: l.label.clone().into(),
-                        url: l.url.clone().into(),
-                    }).collect();
-                    let links_model = std::rc::Rc::new(slint::VecModel::from(slint_links));
+                    let links_model = if links.is_empty() {
+                        slint::ModelRc::default()
+                    } else {
+                        let slint_links: Vec<LinkItem> = links.iter().map(|l| LinkItem {
+                            label: l.label.clone().into(),
+                            url: l.url.clone().into(),
+                        }).collect();
+                        slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(slint_links)))
+                    };
 
                     let mut message = ChatMessage {
                         id: msg_id.into(),
                         author: author.into(),
                         content: content.into(),
-                        commands: slint::ModelRc::from(commands_model),
+                        commands: commands_model,
                         content_lines: map_message_lines(&content_lines, &ch_id_for_emojis, &app_weak_load),
                         embed_content: embed_content.into(),
                         embed_lines: map_message_lines(&embed_lines, &ch_id_for_emojis, &app_weak_load),
@@ -1118,9 +1127,14 @@ fn paint_channel_messages(
                         reply_author: reply_author.into(),
                         reply_content: reply_content.into(),
                         reply_command: reply_command.into(),
-                        links: slint::ModelRc::from(links_model),
+                        links: links_model,
                         buttons: map_message_buttons(&buttons, &ch_id_for_emojis, &app_weak_load),
                         attachments: map_message_attachments(&attachments, &app_weak_load),
+                        reactions: crate::ui::helpers::map_message_reactions(
+                            &crate::gateway::formatting::format_message_reactions(m),
+                            &ch_id_for_emojis,
+                            &app_weak_load,
+                        ),
                         timestamp: crate::utils::i18n_ui::ui_text().now_label.into(),
                         ..Default::default()
                     };

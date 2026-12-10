@@ -99,7 +99,13 @@ pub fn trim_chat_window(model: &slint::VecModel<ChatMessage>, max_rows: usize) -
     if row_count <= max_rows {
         return None;
     }
-    for _ in 0..(row_count - max_rows) {
+    let excess = row_count - max_rows;
+    let remove_count = if max_rows >= 5 {
+        (((excess + 4) / 5) * 5).min(row_count.saturating_sub(max_rows.saturating_sub(5)))
+    } else {
+        excess
+    };
+    for _ in 0..remove_count {
         model.remove(0);
     }
     let oldest_id = (0..model.row_count()).find_map(|index| {
@@ -269,21 +275,21 @@ fn parse_local_time(timestamp: &str) -> Option<DateTime<Local>> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use slint::Model;
+
+    fn message(id: &str) -> ChatMessage {
+        ChatMessage {
+            id: id.into(),
+            author_id: "1".into(),
+            author: "Ana".into(),
+            created_at: "2026-09-24T12:00:00Z".into(),
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn chat_window_drops_the_oldest_rows_and_reports_the_new_cursor() {
-        use slint::Model;
-
-        fn message(id: &str) -> ChatMessage {
-            ChatMessage {
-                id: id.into(),
-                author_id: "1".into(),
-                author: "Ana".into(),
-                created_at: "2026-09-24T12:00:00Z".into(),
-                ..Default::default()
-            }
-        }
-
         let model = slint::VecModel::from((0..10).map(|i| message(&i.to_string())).collect::<Vec<_>>());
         assert!(trim_chat_window(&model, 10).is_none(), "at the cap nothing moves");
         assert_eq!(trim_chat_window(&model, 4), Some(Some("6".to_string())));
@@ -291,7 +297,13 @@ mod tests {
         assert_eq!(model.row_data(0).unwrap().id.as_str(), "6");
     }
 
-    use super::*;
+    #[test]
+    fn trimming_drops_oldest_messages_in_five_row_batches() {
+        let model = slint::VecModel::from((0..301).map(|i| message(&i.to_string())).collect::<Vec<_>>());
+        assert_eq!(trim_chat_window(&model, 300), Some(Some("5".to_string())));
+        assert_eq!(model.row_count(), 296);
+        assert_eq!(model.row_data(0).unwrap().id.as_str(), "5");
+    }
 
     #[test]
     fn metadata_uses_discord_timestamp_and_author_id() {

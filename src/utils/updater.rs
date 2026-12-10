@@ -3,10 +3,10 @@ use tokio::sync::mpsc;
 use log::info;
 use serde::{Deserialize, Serialize};
 
-const REPO_OWNER: &str = "Ak4ai";
+const REPO_OWNER: &str = "Takusima";
 /// The experimental macOS build in each release (Apple Silicon).
-const MACOS_ASSET: &str = "Litecord-macOS-arm64-experimental.zip";
-const REPO_NAME: &str = "Litecord";
+const MACOS_ASSET: &str = "Kordis-macOS-arm64-experimental.zip";
+const REPO_NAME: &str = "Kordis";
 const CONFIG_FILE: &str = ".litecord_updater_config.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,8 +76,8 @@ pub enum VersionComparisonStatus {
 /// Returns the formatted local version string (e.g. "v0.3.8 (0a21d14)" or "v0.3.8 (0a21d14-modified)")
 pub fn get_local_version_string() -> String {
     let base_ver = env!("CARGO_PKG_VERSION");
-    let git_hash = env!("LITECORD_GIT_HASH");
-    let is_dirty = env!("LITECORD_GIT_DIRTY") == "true";
+    let git_hash = env!("KORDIS_GIT_HASH");
+    let is_dirty = env!("KORDIS_GIT_DIRTY") == "true";
 
     if is_dirty {
         format!("v{} ({}-modified)", base_ver, git_hash)
@@ -86,40 +86,62 @@ pub fn get_local_version_string() -> String {
     }
 }
 
-/// Compares version string a with b (e.g., "0.2.2" > "0.2.1"). Only the numbers count:
-/// "1.3.1-beta" is 1.3.1. Reading each part as a whole number turned "1-beta" into 0, so
-/// a release that only changed the last number looked like the one already installed.
-pub fn is_newer_version(remote_ver: &str, current_ver: &str) -> bool {
-    let parse_ver = |v: &str| -> Vec<u64> {
-        v.trim_start_matches('v')
-            .split('.')
-            .map(|p| {
-                let digits = p.find(|c: char| !c.is_ascii_digit()).map_or(p, |end| &p[..end]);
-                digits.parse::<u64>().unwrap_or(0)
-            })
-            .collect()
-    };
+/// Compares semantic versions, including prerelease precedence.
+/// A stable release is newer than a prerelease with the same numeric version.
+fn compare_prerelease(remote: &str, current: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
 
-    let remote_parts = parse_ver(remote_ver);
-    let current_parts = parse_ver(current_ver);
+    let remote_ids: Vec<&str> = remote.split('.').collect();
+    let current_ids: Vec<&str> = current.split('.').collect();
 
-    let max_len = remote_parts.len().max(current_parts.len());
-    for i in 0..max_len {
-        let r = remote_parts.get(i).copied().unwrap_or(0);
-        let c = current_parts.get(i).copied().unwrap_or(0);
-        if r > c {
-            return true;
-        } else if r < c {
-            return false;
+    for (remote_id, current_id) in remote_ids.iter().zip(current_ids.iter()) {
+        let ordering = match (remote_id.parse::<u64>(), current_id.parse::<u64>()) {
+            (Ok(r), Ok(c)) => r.cmp(&c),
+            (Ok(_), Err(_)) => Ordering::Less,
+            (Err(_), Ok(_)) => Ordering::Greater,
+            (Err(_), Err(_)) => remote_id.cmp(current_id),
+        };
+        if ordering != Ordering::Equal {
+            return ordering;
         }
     }
-    false
+
+    remote_ids.len().cmp(&current_ids.len())
+}
+
+pub fn is_newer_version(remote_ver: &str, current_ver: &str) -> bool {
+    fn parse_version(value: &str) -> (Vec<u64>, Option<&str>) {
+        let without_build = value.trim().trim_start_matches('v').split('+').next().unwrap_or("");
+        let (core, prerelease) = without_build.split_once('-').unwrap_or((without_build, ""));
+        let numbers = core.split('.')
+            .map(|part| part.parse::<u64>().unwrap_or(0))
+            .collect();
+        (numbers, (!prerelease.is_empty()).then_some(prerelease))
+    }
+
+    let (remote_numbers, remote_prerelease) = parse_version(remote_ver);
+    let (current_numbers, current_prerelease) = parse_version(current_ver);
+
+    for index in 0..remote_numbers.len().max(current_numbers.len()) {
+        let remote = remote_numbers.get(index).copied().unwrap_or(0);
+        let current = current_numbers.get(index).copied().unwrap_or(0);
+        if remote != current {
+            return remote > current;
+        }
+    }
+
+    match (remote_prerelease, current_prerelease) {
+        (None, Some(_)) => true,
+        (Some(_), None) => false,
+        (Some(remote), Some(current)) => compare_prerelease(remote, current).is_gt(),
+        (None, None) => false,
+    }
 }
 
 /// Checks GitHub API for the latest release (respecting ignored versions)
 pub async fn check_for_updates() -> Option<ReleaseInfo> {
     let det = check_version_status_detailed(true).await.ok()?;
-    if det.status == VersionComparisonStatus::Outdated {
+    if det.status == VersionComparisonStatus::Outdated && !is_version_ignored(&det.remote_tag) {
         Some(ReleaseInfo {
             tag_name: det.remote_tag,
             version: det.remote_version,
@@ -139,14 +161,14 @@ pub async fn check_for_updates_manual() -> Result<DetailedVersionInfo, String> {
 
 pub async fn check_version_status_detailed(respect_ignored: bool) -> Result<DetailedVersionInfo, String> {
     let local_version = env!("CARGO_PKG_VERSION").to_string();
-    let local_hash = env!("LITECORD_GIT_HASH").to_string();
-    let is_dirty = env!("LITECORD_GIT_DIRTY") == "true";
+    let local_hash = env!("KORDIS_GIT_HASH").to_string();
+    let is_dirty = env!("KORDIS_GIT_DIRTY") == "true";
 
     let url = format!("https://api.github.com/repos/{}/{}/releases/latest", REPO_OWNER, REPO_NAME);
     info!("🔍 Comparando versão local ({}) com a última release do GitHub...", get_local_version_string());
 
     let client = reqwest::Client::builder()
-        .user_agent("Litecord-App-Updater")
+        .user_agent("Kordis-App-Updater")
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("Erro ao inicializar cliente HTTP: {:?}", e))?;
@@ -155,6 +177,11 @@ pub async fn check_version_status_detailed(respect_ignored: bool) -> Result<Deta
         .map_err(|e| format!("Falha de conexão com o GitHub: {:?}", e))?;
 
     if !resp.status().is_success() {
+        if resp.status().as_u16() == 404 {
+            return Err(
+                "No public Kordis release is available yet. Branch builds are stored as GitHub Actions artifacts and cannot be installed by the in-app updater. Publish a tagged release with Kordis-Setup-x64.exe to enable automatic updates.".to_string()
+            );
+        }
         return Err(format!("API do GitHub retornou status HTTP {}", resp.status()));
     }
 
@@ -165,11 +192,11 @@ pub async fn check_version_status_detailed(respect_ignored: bool) -> Result<Deta
     let remote_version = tag_name.trim_start_matches('v').to_string();
 
     let target_asset_name = if cfg!(target_os = "windows") {
-        "Litecord-Setup-x64.exe"
+        "Kordis-Setup-x64.exe"
     } else if cfg!(target_os = "macos") {
         MACOS_ASSET
     } else {
-        "litecord-linux-x64.tar.gz"
+        "kordis-linux-x64.tar.gz"
     };
 
     let mut download_url = String::new();
@@ -289,14 +316,14 @@ fn get_secure_update_dir() -> PathBuf {
     #[cfg(unix)]
     {
         if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-            let path = PathBuf::from(runtime_dir).join("litecord_update");
+            let path = PathBuf::from(runtime_dir).join("kordis_update");
             let _ = std::fs::create_dir_all(&path);
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700));
             return path;
         }
         if let Ok(home) = std::env::var("HOME") {
-            let path = PathBuf::from(home).join(".cache").join("litecord").join("update");
+            let path = PathBuf::from(home).join(".cache").join("kordis").join("update");
             let _ = std::fs::create_dir_all(&path);
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700));
@@ -322,7 +349,7 @@ pub async fn download_and_install_update(
         return std::process::Command::new("open").arg(page).spawn().map(|_| ()).map_err(|e| e.to_string());
     }
     info!("Iniciando download da atualização: {}", download_url);
-    if !download_url.starts_with("https://github.com/Ak4ai/Litecord/")
+    if !download_url.starts_with("https://github.com/Takusima/Kordis/")
         && !download_url.starts_with("https://objects.githubusercontent.com/")
         && !download_url.starts_with("https://github-releases.githubusercontent.com/")
     {
@@ -330,7 +357,7 @@ pub async fn download_and_install_update(
     }
 
     let client = reqwest::Client::builder()
-        .user_agent("Litecord-App-Updater")
+        .user_agent("Kordis-App-Updater")
         .build()
         .map_err(|e| format!("Erro ao criar cliente HTTP: {:?}", e))?;
 
@@ -345,7 +372,7 @@ pub async fn download_and_install_update(
     let temp_dir = get_secure_update_dir();
 
     if cfg!(target_os = "windows") {
-        let installer_path = temp_dir.join("Litecord-Update-Setup.exe");
+        let installer_path = temp_dir.join("Kordis-Update-Setup.exe");
         let mut file = tokio::fs::File::create(&installer_path).await
             .map_err(|e| format!("Falha ao criar arquivo temporário: {:?}", e))?;
 
@@ -406,7 +433,7 @@ pub async fn download_and_install_update(
 
             match res {
                 Ok(_) => {
-                    info!("Instalador agendado com sucesso. Encerrando processo do Litecord para atualização...");
+                    info!("Instalador agendado com sucesso. Encerrando processo do Kordis para atualização...");
                     unsafe {
                         windows_sys::Win32::System::Threading::TerminateProcess(
                             windows_sys::Win32::System::Threading::GetCurrentProcess(),
@@ -429,8 +456,8 @@ pub async fn download_and_install_update(
             Ok(())
         }
     } else {
-        // Linux: Download .tar.gz and extract binary to ~/.local/bin/litecord
-        let tar_path = temp_dir.join("litecord-update.tar.gz");
+        // Linux: Download .tar.gz and extract binary to ~/.local/bin/kordis
+        let tar_path = temp_dir.join("kordis-update.tar.gz");
         let mut file = tokio::fs::File::create(&tar_path).await
             .map_err(|e| format!("Falha ao criar arquivo temporário: {:?}", e))?;
 
@@ -468,18 +495,28 @@ pub async fn download_and_install_update(
         let _ = std::fs::create_dir_all(&install_bin_dir);
 
         // Extract tar.gz in temp directory
-        let extract_dir = temp_dir.join("litecord_extracted");
+        let extract_dir = temp_dir.join("kordis_extracted");
         let _ = std::fs::remove_dir_all(&extract_dir);
         let _ = std::fs::create_dir_all(&extract_dir);
 
+        let Some(tar_path_str) = tar_path.to_str() else {
+            let _ = std::fs::remove_file(&tar_path);
+            let _ = std::fs::remove_dir_all(&extract_dir);
+            return Err("Caminho do arquivo de atualização contém caracteres inválidos.".to_string());
+        };
+        let Some(extract_dir_str) = extract_dir.to_str() else {
+            let _ = std::fs::remove_file(&tar_path);
+            let _ = std::fs::remove_dir_all(&extract_dir);
+            return Err("Diretório temporário de atualização inválido.".to_string());
+        };
         let extract_res = std::process::Command::new("tar")
-            .args(["-xzf", tar_path.to_str().unwrap(), "-C", extract_dir.to_str().unwrap()])
+            .args(["-xzf", tar_path_str, "-C", extract_dir_str])
             .status();
 
         if let Ok(status) = extract_res {
             if status.success() {
-                let new_bin = extract_dir.join("litecord");
-                let target_bin = install_bin_dir.join("litecord");
+                let new_bin = extract_dir.join("kordis");
+                let target_bin = install_bin_dir.join("kordis");
                 if new_bin.exists() {
                     #[cfg(unix)]
                     {
@@ -489,7 +526,7 @@ pub async fn download_and_install_update(
 
                     // On Linux/Unix, replacing a running binary in-place with fs::copy fails with ETXTBSY (Text file busy).
                     // We write to a temporary file in the same directory and use atomic rename (or remove_file + copy).
-                    let temp_target = install_bin_dir.join(format!(".litecord_update_{}", std::process::id()));
+                    let temp_target = install_bin_dir.join(format!(".kordis_update_{}", std::process::id()));
                     let mut updated = false;
                     if let Ok(_) = std::fs::copy(&new_bin, &temp_target) {
                         #[cfg(unix)]
@@ -503,47 +540,50 @@ pub async fn download_and_install_update(
                     }
 
                     if !updated {
-                        // Fallback: unlink running destination first, then copy
-                        let _ = std::fs::remove_file(&target_bin);
-                        if let Ok(_) = std::fs::copy(&new_bin, &target_bin) {
-                            #[cfg(unix)]
-                            {
-                                use std::os::unix::fs::PermissionsExt;
-                                let _ = std::fs::set_permissions(&target_bin, std::fs::Permissions::from_mode(0o755));
+                        let _ = std::fs::remove_file(&temp_target);
+                        let _ = std::fs::remove_file(&tar_path);
+                        let _ = std::fs::remove_dir_all(&extract_dir);
+                        return Err(format!(
+                            "Não foi possível substituir o binário em {:?}; a instalação atual foi preservada.",
+                            target_bin
+                        ));
+                    }
+
+                    // Update the currently running executable location only when it is writable.
+                    // If the app runs from a protected path (for example /usr/bin), leave it
+                    // untouched and launch the fresh user-local copy instead.
+                    let mut bin_to_spawn = target_bin.clone();
+                    if let Ok(curr_exe) = std::env::current_exe() {
+                        if curr_exe.exists() && curr_exe != target_bin {
+                            if let Some(parent) = curr_exe.parent() {
+                                let curr_temp = parent.join(format!(".kordis_currexe_update_{}", std::process::id()));
+                                if std::fs::copy(&new_bin, &curr_temp).is_ok() {
+                                    #[cfg(unix)]
+                                    {
+                                        use std::os::unix::fs::PermissionsExt;
+                                        let _ = std::fs::set_permissions(&curr_temp, std::fs::Permissions::from_mode(0o755));
+                                    }
+                                    if std::fs::rename(&curr_temp, &curr_exe).is_ok() {
+                                        bin_to_spawn = curr_exe;
+                                    } else {
+                                        let _ = std::fs::remove_file(&curr_temp);
+                                    }
+                                }
                             }
                         }
                     }
-
-                    // Also update the currently running executable location if it's outside ~/.local/bin
-                    let mut bin_to_spawn = target_bin.clone();
-                    if let Ok(curr_exe) = std::env::current_exe() {
-                        if curr_exe.exists() {
-                            if curr_exe != target_bin {
-                                if let Some(parent) = curr_exe.parent() {
-                                    let curr_temp = parent.join(format!(".litecord_currexe_update_{}", std::process::id()));
-                                    if let Ok(_) = std::fs::copy(&new_bin, &curr_temp) {
-                                        #[cfg(unix)]
-                                        {
-                                            use std::os::unix::fs::PermissionsExt;
-                                            let _ = std::fs::set_permissions(&curr_temp, std::fs::Permissions::from_mode(0o755));
-                                        }
-                                        if std::fs::rename(&curr_temp, &curr_exe).is_ok() {
-                                            bin_to_spawn = curr_exe;
-                                        }
-                                    }
-                                }
-                            } else {
-                                bin_to_spawn = curr_exe;
-                            }
-                        }
+                    if !bin_to_spawn.exists() {
+                        let _ = std::fs::remove_file(&tar_path);
+                        let _ = std::fs::remove_dir_all(&extract_dir);
+                        return Err("A atualização foi extraída, mas nenhum executável de destino está disponível.".to_string());
                     }
 
                     // Update desktop icon if packaged in archive
                     let new_icon = extract_dir.join("assets/app_icon.png");
                     if new_icon.exists() {
-                        let icon_512 = PathBuf::from(&home).join(".local/share/icons/hicolor/512x512/apps/litecord.png");
-                        let icon_256 = PathBuf::from(&home).join(".local/share/icons/hicolor/256x256/apps/litecord.png");
-                        let icon_pix = PathBuf::from(&home).join(".local/share/pixmaps/litecord.png");
+                        let icon_512 = PathBuf::from(&home).join(".local/share/icons/hicolor/512x512/apps/kordis.png");
+                        let icon_256 = PathBuf::from(&home).join(".local/share/icons/hicolor/256x256/apps/kordis.png");
+                        let icon_pix = PathBuf::from(&home).join(".local/share/pixmaps/kordis.png");
                         let _ = std::fs::create_dir_all(icon_512.parent().unwrap());
                         let _ = std::fs::create_dir_all(icon_256.parent().unwrap());
                         let _ = std::fs::create_dir_all(icon_pix.parent().unwrap());
@@ -552,9 +592,17 @@ pub async fn download_and_install_update(
                         let _ = std::fs::copy(&new_icon, &icon_pix);
                     }
 
-                    info!("✅ Litecord atualizado com sucesso em {:?}! Reiniciando...", bin_to_spawn);
-                    let _ = std::process::Command::new(&bin_to_spawn).spawn();
-                    std::process::exit(0);
+                    match std::process::Command::new(&bin_to_spawn).spawn() {
+                        Ok(_) => {
+                            info!("✅ Kordis atualizado com sucesso em {:?}! Reiniciando...", bin_to_spawn);
+                            std::process::exit(0);
+                        }
+                        Err(error) => {
+                            let _ = std::fs::remove_file(&tar_path);
+                            let _ = std::fs::remove_dir_all(&extract_dir);
+                            return Err(format!("A atualização foi instalada, mas não foi possível reiniciar Kordis: {error}"));
+                        }
+                    }
                 }
             }
         }
@@ -573,6 +621,26 @@ mod tests {
         assert!(is_newer_version("1.4.0-beta", "1.3.1-beta"));
         assert!(!is_newer_version("1.3.1-beta", "1.3.1-beta"));
         assert!(!is_newer_version("1.3.0-beta", "1.3.1-beta"));
-        assert!(!is_newer_version("1.3.1", "1.3.1-beta"));
+    }
+
+    #[test]
+    fn stable_release_is_newer_than_same_prerelease_version() {
+        assert!(is_newer_version("1.4.0", "1.4.0-beta"));
+        assert!(is_newer_version("v1.4.0", "1.4.0-rc.2"));
+        assert!(!is_newer_version("1.4.0-beta", "1.4.0"));
+    }
+
+    #[test]
+    fn prerelease_identifiers_follow_semver_ordering() {
+        assert!(is_newer_version("1.4.0-rc.1", "1.4.0-beta.9"));
+        assert!(is_newer_version("1.4.0-beta.11", "1.4.0-beta.2"));
+        assert!(!is_newer_version("1.4.0-beta.2", "1.4.0-beta.11"));
+        assert!(!is_newer_version("1.4.0-alpha", "1.4.0-beta"));
+    }
+
+    #[test]
+    fn build_metadata_does_not_change_version_precedence() {
+        assert!(!is_newer_version("1.4.0+build.8", "1.4.0+build.1"));
+        assert!(is_newer_version("1.4.1+build.1", "1.4.0+build.9"));
     }
 }
