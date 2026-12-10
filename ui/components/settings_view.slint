@@ -551,6 +551,8 @@ export component SettingsView inherits Rectangle {
                                                 border-width: root.selected_accent_color == option.id ? 3px : 1px;
                                                 border-color: root.selected_accent_color == option.id ? AppTheme.text-strong : AppTheme.border-subtle;
                                                 Text {
+                                                    width: 100%;
+                                                    height: 100%;
                                                     text: root.selected_accent_color == option.id ? "✓" : "";
                                                     color: #ffffff;
                                                     font-size: TypeScale.body;

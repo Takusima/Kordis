@@ -765,8 +765,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 avatar_cache::get_avatar_cache().slot_for(&initial_avatar)
             };
-            ui.set_profile_avatar_url(initial_avatar.into());
+            ui.set_profile_avatar_url(initial_avatar.clone().into());
             ui.set_profile_avatar_slot(slot);
+
+            // The member list already has the profile fields from the Gateway.
+            // Use them directly for list clicks instead of calling /users/{id},
+            // which can return 403 for profile-only access.
+            let cached_profile = ui.get_member_rows().iter()
+                .find(|member| member.user_id.as_str() == user_id.as_str())
+                .map(|member| (
+                    member.name.to_string(),
+                    member.tag.to_string(),
+                    member.avatar_url.to_string(),
+                ));
+            if let Some((display_name, username, cached_avatar)) = cached_profile {
+                let avatar_url = if cached_avatar.is_empty() { initial_avatar } else { cached_avatar };
+                let slot = if avatar_url.is_empty() {
+                    0
+                } else {
+                    avatar_cache::get_avatar_cache().slot_for(&avatar_url)
+                };
+                ui.set_profile_display_name(display_name.into());
+                ui.set_profile_username(username.into());
+                ui.set_profile_avatar_url(avatar_url.into());
+                ui.set_profile_avatar_slot(slot);
+                ui.set_profile_loading(false);
+                ui.set_profile_error("".into());
+                return;
+            }
         }
 
         let http = http_client_profile.lock().unwrap().as_ref().cloned();
