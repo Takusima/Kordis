@@ -26,8 +26,15 @@ export component MemberColumn inherits Rectangle {
     callback scrolled(length, bool);
     callback profile_requested(string);
     callback member_action_requested(string, string);
+    callback dismiss_context_menu();
 
     property <bool> context_menu_open: false;
+    changed context_menu_open => {
+        if (!self) {
+            root.context_menu_pending_action = "";
+            root.context_menu_user_id = "";
+        }
+    }
     property <string> context_menu_user_id: "";
     property <string> context_menu_pending_action: "";
     property <length> context_menu_x: 0px;
@@ -155,7 +162,7 @@ export component MemberColumn inherits Rectangle {
 
                     // Avatar, faded when offline.
                     avatar := Rectangle {
-                        x: 8px;
+                        x: parent.width - 40px;
                         width: 32px;
                         height: 32px;
                         border-radius: 16px;
@@ -203,8 +210,8 @@ export component MemberColumn inherits Rectangle {
                     }
 
                     if root.open : VerticalLayout {
-                        x: 50px;
-                        width: parent.width - 56px;
+                        x: 12px;
+                        width: max(0px, parent.width - 68px);
                         alignment: center;
                         spacing: 1px;
                         Text {
@@ -225,6 +232,16 @@ export component MemberColumn inherits Rectangle {
                     }
                 }
             }
+        }
+
+        // Clicking the member column outside the menu dismisses it.
+        TouchArea {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            enabled: root.context_menu_open;
+            clicked => { root.dismiss_context_menu(); }
         }
 
         if root.context_menu_open : Rectangle {
