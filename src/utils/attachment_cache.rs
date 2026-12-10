@@ -166,6 +166,10 @@ fn flush_attachment_updates(app_weak: slint::Weak<crate::AppWindow>) {
                         ui.set_image_viewer_image(preview.clone());
                     }
                     attachment.preview_img = preview;
+                    attachment.is_loading = false;
+                    changed = true;
+                } else {
+                    attachment.is_loading = false;
                     changed = true;
                 }
             }
@@ -495,6 +499,9 @@ impl AttachmentCache {
                 if !status.is_success() {
                     return Err(format!("Attachment download returned HTTP {}", status));
                 }
+                if response.content_length().is_some_and(|length| length > MAX_VIEWER_IMAGE_BYTES as u64) {
+                    return Err(format!("Attachment exceeds the {} MiB image limit", MAX_VIEWER_IMAGE_BYTES / (1024 * 1024)));
+                }
 
                 let mut stream = response.bytes_stream();
                 let mut file = tokio::fs::File::create(&file_path)
@@ -504,7 +511,13 @@ impl AttachmentCache {
 
                 while let Some(chunk) = stream.next().await {
                     let chunk = chunk.map_err(|error| error.to_string())?;
-                    total_bytes = total_bytes.saturating_add(chunk.len() as u64);
+                    let chunk_len = chunk.len() as u64;
+                    if chunk_len > MAX_VIEWER_IMAGE_BYTES as u64
+                        || total_bytes > MAX_VIEWER_IMAGE_BYTES as u64 - chunk_len
+                    {
+                        return Err(format!("Attachment exceeds the {} MiB image limit", MAX_VIEWER_IMAGE_BYTES / (1024 * 1024)));
+                    }
+                    total_bytes += chunk_len;
                     file.write_all(&chunk).await.map_err(|error| error.to_string())?;
                 }
                 file.flush().await.map_err(|error| error.to_string())?;
@@ -521,12 +534,16 @@ impl AttachmentCache {
                     }
                 }
                 Ok(_) => {
-                    // Large non-preview files remain downloaded on disk, without being
-                    // copied into memory or passed to the image decoder.
+                    // Defensive fallback: the stream limit should reject this before
+                    // the file reaches disk.
+                    warn!("Attachment {} exceeded the image download limit", id_str);
+                    let _ = tokio::fs::remove_file(&file_path).await;
+                    queue_attachment_update(&id_str, app_weak.clone());
                 }
                 Err(error) => {
                     warn!("Attachment download failed for {}: {}", id_str, error);
                     let _ = tokio::fs::remove_file(&file_path).await;
+                    queue_attachment_update(&id_str, app_weak.clone());
                 }
             }
             if let Ok(mut in_flight) = downloads_in_flight().lock() {
