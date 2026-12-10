@@ -18,7 +18,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "lib.ps1")
-if (-not $Exe) { $Exe = Join-Path $RepoRoot "target\release\litecord.exe" }
+if (-not $Exe) { $Exe = Join-Path $RepoRoot "target\release\kordis.exe" }
 if (-not $OutDir) { $OutDir = Join-Path $env:TEMP ("litecord-watchmem-" + (Get-Date -Format "yyyyMMdd-HHmmss")) }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $senderProc = Start-Litecord $Exe (Join-Path $OutDir "sender") 47131 @{ LITECORD_TEST_ACCOUNT = $Sender; LITECORD_TEST_MUTE_OUTPUT = "1" }
