@@ -2771,7 +2771,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 crate::ui::member_list::clear(&w);
             }
         });
-        app.on_member_list_scrolled(|row: i32| crate::ui::member_list::scrolled(row));
+        app.on_member_list_scrolled(|offset: f32, expanded: bool| crate::ui::member_list::scrolled(offset, expanded));
     }
 
     let app_weak_hw = app_weak.clone();
