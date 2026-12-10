@@ -312,6 +312,64 @@ impl DiscordHttpClient {
         }
     }
 
+    /// Sends a reply using Discord's native message reference.
+    pub async fn send_message_reply(&self, channel_id: &str, content: &str, message_id: &str) -> Result<(), String> {
+        let url = format!("https://discord.com/api/v10/channels/{}/messages", channel_id);
+        let payload = json!({
+            "content": content,
+            "message_reference": {
+                "message_id": message_id,
+                "channel_id": channel_id
+            }
+        });
+        let response = self.client.post(&url).json(&payload).send().await
+            .map_err(|e| format!("Reply send failed: {}", e))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Reply HTTP {}", response.status()))
+        }
+    }
+
+    /// Deletes a message. Discord enforces ownership / MANAGE_MESSAGES permissions.
+    pub async fn delete_message(&self, channel_id: &str, message_id: &str) -> Result<(), String> {
+        let url = format!("https://discord.com/api/v10/channels/{}/messages/{}", channel_id, message_id);
+        let response = self.client.delete(&url).send().await
+            .map_err(|e| format!("Message delete failed: {}", e))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Delete message HTTP {}", response.status()))
+        }
+    }
+
+    /// Removes a member. Discord requires KICK_MEMBERS and role hierarchy is
+    /// validated by the server.
+    pub async fn kick_guild_member(&self, guild_id: &str, user_id: &str) -> Result<(), String> {
+        let url = format!("https://discord.com/api/v10/guilds/{}/members/{}", guild_id, user_id);
+        let response = self.client.delete(&url).send().await
+            .map_err(|e| format!("Member kick failed: {}", e))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Kick member HTTP {}", response.status()))
+        }
+    }
+
+    /// Bans a member. Discord requires BAN_MEMBERS and validates role hierarchy.
+    pub async fn ban_guild_member(&self, guild_id: &str, user_id: &str) -> Result<(), String> {
+        let url = format!("https://discord.com/api/v10/guilds/{}/bans/{}", guild_id, user_id);
+        let response = self.client.put(&url)
+            .json(&json!({ "delete_message_seconds": 0 }))
+            .send().await
+            .map_err(|e| format!("Member ban failed: {}", e))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(format!("Ban member HTTP {}", response.status()))
+        }
+    }
+
     /// Adds or removes the current user's reaction to a message.
     pub async fn react_to_message(
         &self,
@@ -373,6 +431,7 @@ impl DiscordHttpClient {
         channel_id: &str,
         content: &str,
         files: &[(std::path::PathBuf, String)],
+        reply_to_message_id: Option<&str>,
     ) -> Result<(), u16> {
         let url = format!("https://discord.com/api/v10/channels/{}/messages", channel_id);
         let attachments: Vec<_> = files
@@ -380,7 +439,13 @@ impl DiscordHttpClient {
             .enumerate()
             .map(|(i, (_, name))| json!({ "id": i, "filename": name }))
             .collect();
-        let payload = json!({ "content": content, "attachments": attachments });
+        let mut payload = json!({ "content": content, "attachments": attachments });
+        if let Some(message_id) = reply_to_message_id.filter(|id| !id.is_empty()) {
+            payload["message_reference"] = json!({
+                "message_id": message_id,
+                "channel_id": channel_id
+            });
+        }
         let mut form = reqwest::multipart::Form::new().text("payload_json", payload.to_string());
         for (i, (p, name)) in files.iter().enumerate() {
             let file = tokio::fs::File::open(p).await.map_err(|_| 0u16)?;
