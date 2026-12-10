@@ -145,7 +145,9 @@ export component ChatMessagesView inherits Rectangle {
     property <length> prepend_previous_scroll_y: 0px;
     property <bool> preserve_scroll_after_prepend: false;
     property <bool> context_menu_open: false;
+    property <bool> context_menu_confirm_delete: false;
     property <string> context_menu_message_id: "";
+    property <string> context_menu_message_author: "";
     property <length> context_menu_x: 0px;
     property <length> context_menu_y: 0px;
     callback load_older_messages();
@@ -155,6 +157,8 @@ export component ChatMessagesView inherits Rectangle {
     callback open_profile(string);
     callback toggle_message_reaction(string, string, string, bool);
     callback add_message_reaction(string);
+    callback reply_to_message(string, string);
+    callback delete_message(string);
     // Plays or stops an audio attachment inside the app (by its URL).
     callback play_audio(string);
     in property <image> playing_video_frame;
@@ -204,10 +208,12 @@ export component ChatMessagesView inherits Rectangle {
         root.preserve_scroll_after_prepend = true;
     }
 
-    public function show_message_context(message_id: string, x: length, y: length) {
+    public function show_message_context(message_id: string, author: string, x: length, y: length) {
         root.context_menu_message_id = message_id;
-        root.context_menu_x = min(max(x, 0px), max(0px, root.width - 176px));
-        root.context_menu_y = min(max(y, 0px), max(0px, root.height - 44px));
+        root.context_menu_message_author = author;
+        root.context_menu_confirm_delete = false;
+        root.context_menu_x = min(max(x, 0px), max(0px, root.width - 192px));
+        root.context_menu_y = min(max(y, 0px), max(0px, root.height - 120px));
         root.context_menu_open = true;
     }
 
@@ -215,6 +221,10 @@ export component ChatMessagesView inherits Rectangle {
         || (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
 
     changed scroll_y => {
+        // The menu is anchored to the message row; close it as soon as the
+        // chat scrolls so it cannot drift away from the message.
+        root.context_menu_open = false;
+        root.context_menu_confirm_delete = false;
         if (root.has_more_older_messages && !root.is_loading_older_messages
             && root.scroll_y >= -12px
             && msg_scroll.viewport-height > msg_scroll.visible-height + 1px) {
@@ -317,6 +327,7 @@ export component ChatMessagesView inherits Rectangle {
                         if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
                             root.show_message_context(
                                 msg.id,
+                                msg.author,
                                 self.absolute-position.x + self.mouse-x - root.absolute-position.x,
                                 self.absolute-position.y + self.mouse-y - root.absolute-position.y
                             );
@@ -1553,26 +1564,96 @@ export component ChatMessagesView inherits Rectangle {
     if root.context_menu_open : Rectangle {
         x: root.context_menu_x;
         y: root.context_menu_y;
-        width: 168px;
-        height: 38px;
-        border-radius: 7px;
+        width: 184px;
+        height: root.context_menu_confirm_delete ? 92px : 112px;
+        border-radius: 8px;
         background: AppTheme.surface-sidebar;
         border-width: 1px;
         border-color: AppTheme.border-subtle;
-        drop-shadow-blur: 8px;
+        drop-shadow-blur: 10px;
         drop-shadow-color: #00000066;
-        Text {
-            text: "Добавить реакцию";
-            color: AppTheme.text-primary;
-            font-size: TypeScale.caption;
-            font-weight: 600;
-            vertical-alignment: center;
+
+        if !root.context_menu_confirm_delete : VerticalLayout {
+            padding: 5px;
+            spacing: 2px;
+            Rectangle {
+                height: 30px;
+                border-radius: 5px;
+                background: reply_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                Text { x: 10px; text: "Ответить"; color: AppTheme.text-primary; font-size: TypeScale.small; vertical-alignment: center; }
+                reply_ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.reply_to_message(root.context_menu_message_id, root.context_menu_message_author);
+                        root.context_menu_open = false;
+                    }
+                }
+            }
+            Rectangle {
+                height: 30px;
+                border-radius: 5px;
+                background: delete_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                Text { x: 10px; text: "Удалить сообщение"; color: AppTheme.danger; font-size: TypeScale.small; font-weight: 600; vertical-alignment: center; }
+                delete_ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.context_menu_confirm_delete = true; }
+                }
+            }
+            Rectangle {
+                height: 30px;
+                border-radius: 5px;
+                background: reaction_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                Text { x: 10px; text: "Добавить реакцию"; color: AppTheme.text-primary; font-size: TypeScale.small; vertical-alignment: center; }
+                reaction_ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.add_message_reaction(root.context_menu_message_id);
+                        root.context_menu_open = false;
+                    }
+                }
+            }
         }
-        TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.add_message_reaction(root.context_menu_message_id);
-                root.context_menu_open = false;
+
+        if root.context_menu_confirm_delete : VerticalLayout {
+            padding: 8px;
+            spacing: 8px;
+            Text {
+                text: "Удалить это сообщение?";
+                color: AppTheme.text-primary;
+                font-size: TypeScale.small;
+                font-weight: 600;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 30px;
+                    horizontal-stretch: 1;
+                    border-radius: 5px;
+                    background: cancel_delete_ta.has-hover ? AppTheme.interactive-hover : AppTheme.surface-elevated;
+                    Text { text: "Отмена"; color: AppTheme.text-secondary; font-size: TypeScale.caption; }
+                    cancel_delete_ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.context_menu_confirm_delete = false;
+                            root.context_menu_open = false;
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 30px;
+                    horizontal-stretch: 1;
+                    border-radius: 5px;
+                    background: confirm_delete_ta.has-hover ? AppTheme.danger : AppTheme.danger-faint;
+                    Text { text: "Удалить"; color: AppTheme.text-primary; font-size: TypeScale.caption; font-weight: 600; }
+                    confirm_delete_ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.delete_message(root.context_menu_message_id);
+                            root.context_menu_confirm_delete = false;
+                            root.context_menu_open = false;
+                        }
+                    }
+                }
             }
         }
     }
