@@ -26,7 +26,6 @@ export component MemberColumn inherits Rectangle {
     callback scrolled(length, bool);
     callback profile_requested(string);
     callback member_action_requested(string, string);
-    callback dismiss_context_menu();
 
     property <bool> context_menu_open: false;
     changed context_menu_open => {
@@ -241,7 +240,11 @@ export component MemberColumn inherits Rectangle {
             width: parent.width;
             height: parent.height;
             enabled: root.context_menu_open;
-            clicked => { root.dismiss_context_menu(); }
+            clicked => {
+                root.context_menu_open = false;
+                root.context_menu_pending_action = "";
+                root.context_menu_user_id = "";
+            }
         }
 
         if root.context_menu_open : Rectangle {
