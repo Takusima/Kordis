@@ -1752,7 +1752,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Copy the plain message text from the chat context menu.
+    // Copy the plain message text and report the result in the chat UI.
+    let app_weak_copy_message = app_weak.clone();
+    let copy_notice_generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
     app.on_copy_message(move |message_text| {
         let copied = copypasta::ClipboardContext::new()
             .and_then(|mut ctx| copypasta::ClipboardProvider::set_contents(&mut ctx, message_text.to_string()))
@@ -1760,6 +1762,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if !copied {
             log::warn!("Could not copy message text to the system clipboard");
         }
+
+        let generation = copy_notice_generation.fetch_add(1, Ordering::SeqCst).wrapping_add(1) as i32;
+        let status = if copied {
+            "Сообщение скопировано в буфер обмена"
+        } else {
+            "Не удалось скопировать сообщение"
+        };
+        if let Some(ui) = app_weak_copy_message.upgrade() {
+            ui.set_copy_status(status.into());
+            ui.set_copy_status_generation(generation);
+        }
+
+        let weak = app_weak_copy_message.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    if ui.get_copy_status_generation() == generation {
+                        ui.set_copy_status("".into());
+                    }
+                }
+            });
+        });
     });
 
     let app_weak_browser = app_weak.clone();
