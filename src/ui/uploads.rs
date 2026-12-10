@@ -3,6 +3,7 @@
 //! short lived thread, or from files dropped on the window. Nothing here runs
 //! while no file is being picked or sent.
 
+use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -24,6 +25,33 @@ impl Pending {
     fn shown_name(&self) -> String {
         self.name.clone().unwrap_or_else(|| file_name(&self.path))
     }
+}
+
+const MAX_AVATAR_FILE_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_AVATAR_PIXELS: u64 = 40_000_000;
+const MAX_AVATAR_DECODE_ALLOC: u64 = 160 * 1024 * 1024;
+
+fn decode_local_avatar(bytes: &[u8]) -> Option<image::DynamicImage> {
+    if bytes.is_empty() || bytes.len() as u64 > MAX_AVATAR_FILE_BYTES {
+        return None;
+    }
+
+    let dimensions = image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format().ok()?.into_dimensions().ok()?;
+    let (width, height) = dimensions;
+    if width == 0 || height == 0 || width > 10_000 || height > 10_000
+        || width as u64 * height as u64 > MAX_AVATAR_PIXELS
+    {
+        return None;
+    }
+
+    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(10_000);
+    limits.max_image_height = Some(10_000);
+    limits.max_alloc = Some(MAX_AVATAR_DECODE_ALLOC);
+    reader.limits(limits);
+    reader.decode().ok()
 }
 
 static PENDING: Mutex<Vec<Pending>> = Mutex::new(Vec::new());
@@ -48,16 +76,16 @@ pub fn pick_local_avatar(app_weak: slint::Weak<crate::AppWindow>) {
         let Some(path) = open_dialog(en_pt("Choose a profile picture", "Escolher foto de perfil")).into_iter().next() else {
             return;
         };
-        let Ok(bytes) = std::fs::read(&path) else { return };
-        let Ok(decoded) = image::load_from_memory(&bytes) else { return };
-        let width = decoded.width();
-        let height = decoded.height();
-        if width == 0 || height == 0 || width > 10000 || height > 10000
-            || width as u64 * height as u64 > 40_000_000
-        {
-            log::warn!("Local avatar rejected: image dimensions are too large");
+        let Ok(metadata) = std::fs::metadata(&path) else { return };
+        if metadata.len() > MAX_AVATAR_FILE_BYTES {
+            log::warn!("Local avatar rejected: file exceeds the 16 MiB limit");
             return;
         }
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let Some(decoded) = decode_local_avatar(&bytes) else {
+            log::warn!("Local avatar rejected: invalid image or decoding limits exceeded");
+            return;
+        };
 
         let fitted = decoded.thumbnail(256, 256).to_rgba8();
         let (width, height) = fitted.dimensions();
@@ -107,14 +135,11 @@ pub fn load_local_avatar(path: &str) -> Option<slint::Image> {
     if std::path::Path::new(path) != expected_path.as_path() {
         return None;
     }
-    let bytes = std::fs::read(expected_path).ok()?;
-    let image = image::load_from_memory(&bytes).ok()?;
-    let (width, height) = (image.width(), image.height());
-    if width == 0 || height == 0 || width > 10000 || height > 10000
-        || width as u64 * height as u64 > 40_000_000
-    {
+    if std::fs::metadata(&expected_path).ok()?.len() > MAX_AVATAR_FILE_BYTES {
         return None;
     }
+    let bytes = std::fs::read(expected_path).ok()?;
+    let image = decode_local_avatar(&bytes)?;
     let fitted = image.thumbnail(256, 256).to_rgba8();
     let (width, height) = fitted.dimensions();
     let pixels = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
