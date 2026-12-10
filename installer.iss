@@ -1,6 +1,6 @@
 ; Inno Setup Script for Kordis Windows Installer
 #define MyAppName "Kordis"
-#define MyAppVersion "1.4.0-beta"
+#define MyAppVersion "0.1.0-beta"
 #define MyAppPublisher "Kordis Project"
 #define MyAppURL "https://github.com/Takusima/Kordis"
 #define MyAppExeName "kordis.exe"
