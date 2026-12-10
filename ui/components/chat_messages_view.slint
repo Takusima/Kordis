@@ -140,6 +140,9 @@ export component ChatMessagesView inherits Rectangle {
     in-out property <string> tr_replying_to: "Replying to ";
     in-out property <length> scroll_y: 0px;
     in-out property <int> scroll_trigger: 0;
+    // Stay pinned to the newest message only if the user was already at bottom.
+    property <bool> stick_to_bottom: true;
+    property <bool> pending_auto_scroll: false;
     in property <int> preserve_scroll_trigger: 0;
     property <length> prepend_previous_content_height: 0px;
     property <length> prepend_previous_scroll_y: 0px;
@@ -174,6 +177,11 @@ export component ChatMessagesView inherits Rectangle {
 
     changed scroll_trigger => {
         root.scroll_to_bottom();
+        root.stick_to_bottom = true;
+    }
+
+    changed messages => {
+        root.pending_auto_scroll = root.stick_to_bottom;
     }
 
     changed preserve_scroll_trigger => {
@@ -203,7 +211,10 @@ export component ChatMessagesView inherits Rectangle {
             let added_height = max(0px, root.content_height - root.prepend_previous_content_height);
             root.scroll_y = root.prepend_previous_scroll_y - added_height;
             root.preserve_scroll_after_prepend = false;
+        } else if (root.pending_auto_scroll) {
+            root.scroll_to_bottom();
         }
+        root.pending_auto_scroll = false;
     }
 
     public function preserve_scroll_on_prepend() {
@@ -225,6 +236,7 @@ export component ChatMessagesView inherits Rectangle {
         || (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
 
     changed scroll_y => {
+        root.stick_to_bottom = root.is_at_bottom();
         // The menu is anchored to the message row; close it as soon as the
         // chat scrolls so it cannot drift away from the message.
         root.context_menu_open = false;
