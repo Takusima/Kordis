@@ -821,6 +821,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     // Reuse author metadata from the messages already rendered
                     // in the active conversation instead of hitting /users/{id}.
                     ui.get_messages().iter()
+                        .collect::<Vec<_>>()
+                        .into_iter()
                         .rev()
                         .find(|message| message.author_id.as_str() == user_id.as_str())
                         .map(|message| (
