@@ -148,7 +148,7 @@ fn apply_gateway_reaction_update(
 static KORDIS_INSTANCE_MUTEX: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
 
 #[cfg(target_os = "windows")]
-unsafe extern "system" fn focus_existing_kordis(hwnd: windows_sys::Win32::Foundation::HWND, _: windows_sys::Win32::Foundation::LPARAM) -> windows_sys::Win32::Foundation::BOOL {
+unsafe extern "system" fn focus_existing_kordis(hwnd: windows_sys::Win32::Foundation::HWND, _: windows_sys::Win32::Foundation::LPARAM) -> i32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowTextW, SetForegroundWindow, ShowWindow, SW_RESTORE};
     let mut title = [0u16; 256];
     let len = GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32);
