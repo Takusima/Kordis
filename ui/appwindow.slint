@@ -229,6 +229,7 @@ export component AppWindow inherits Window {
     in-out property <string> profile_avatar_url: "";
     in-out property <int> profile_avatar_slot: 0;
     in-out property <string> profile_error: "";
+    in-out property <string> copy_status: "";
     in-out property <string> reaction_target_message_id: "";
     in-out property <bool> image_viewer_open: false;
     in-out property <image> image_viewer_image;
@@ -6001,6 +6002,27 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    if root.copy_status != "" : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 92px;
+        width: min(420px, parent.width - 32px);
+        height: 38px;
+        background: AppTheme.surface-elevated;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: AppTheme.border-subtle;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #00000066;
+        Text {
+            text: root.copy_status;
+            color: AppTheme.text-primary;
+            font-size: TypeScale.caption;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 
