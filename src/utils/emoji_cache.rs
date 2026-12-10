@@ -172,7 +172,7 @@ impl EmojiCache {
 
             let url = if id_str.starts_with("u_") {
                 let hex = &id_str[2..];
-                format!("https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/{}.png", hex)
+                format!("https://cdn.jsdelivr.net/gh/jdecked/twemoji@17.0.3/assets/72x72/{}.png", hex)
             } else {
                 format!("https://cdn.discordapp.com/emojis/{}.png?size=48&quality=lossless", id_str)
             };

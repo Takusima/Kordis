@@ -405,15 +405,34 @@ pub fn is_emoji_char(c: char) -> bool {
     )
 }
 
+fn is_regional_indicator(c: char) -> bool {
+    (0x1f1e6..=0x1f1ff).contains(&(c as u32))
+}
+
 pub fn find_next_unicode_emoji(s: &str) -> Option<(usize, usize, String, String)> {
     let mut char_indices = s.char_indices().peekable();
     while let Some((idx, c)) = char_indices.next() {
-        if is_emoji_char(c) {
+        let suffix = &s[idx + c.len_utf8()..];
+        let is_keycap_start = matches!(c, '0'..='9' | '#' | '*')
+            && (suffix.starts_with("\u{fe0f}\u{20e3}") || suffix.starts_with('\u{20e3}'));
+        if is_emoji_char(c) || is_keycap_start {
             let mut end_idx = idx + c.len_utf8();
             let mut emoji_chars = vec![c];
 
             while let Some(&(next_idx, next_c)) = char_indices.peek() {
-                if next_c == '\u{fe0f}' || next_c == '\u{fe0e}' || next_c == '\u{200d}' || (0x1f3fb..=0x1f3ff).contains(&(next_c as u32)) || (is_emoji_char(next_c) && emoji_chars.last() == Some(&'\u{200d}')) {
+                let is_flag_pair = emoji_chars.len() == 1
+                    && is_regional_indicator(c)
+                    && is_regional_indicator(next_c);
+                let is_tag_character = (0xe0020..=0xe007f).contains(&(next_c as u32));
+                if next_c == '\u{fe0f}'
+                    || next_c == '\u{fe0e}'
+                    || next_c == '\u{200d}'
+                    || next_c == '\u{20e3}'
+                    || (0x1f3fb..=0x1f3ff).contains(&(next_c as u32))
+                    || is_tag_character
+                    || is_flag_pair
+                    || (is_emoji_char(next_c) && emoji_chars.last() == Some(&'\u{200d}'))
+                {
                     char_indices.next();
                     end_idx = next_idx + next_c.len_utf8();
                     emoji_chars.push(next_c);
@@ -433,7 +452,6 @@ pub fn find_next_unicode_emoji(s: &str) -> Option<(usize, usize, String, String)
     }
     None
 }
-
 fn push_text_before_cmd(before: &str, line_blocks: &mut Vec<MessageBlockData>, lines: &mut Vec<MessageLineData>) {
     let trimmed = before.trim();
     if trimmed.is_empty() {
@@ -625,14 +643,10 @@ fn parse_text_into_lines_inner(input: &str, links: &mut Vec<LinkData>) -> Vec<Me
             if let Some(idx) = next_cmd { candidates.push((idx, "cmd")); }
             if let Some((idx, _)) = next_emoji { candidates.push((idx, "emoji")); }
             if let Some(idx) = next_raw_url { candidates.push((idx, "raw_url")); }
-            // Only split unicode emojis if it is a standalone jumbo emoji on the line.
-            // Inline unicode emojis in prose render natively with system fonts in Text with word-wrap!
-            if is_first_block {
-                if let Some((idx, len, _, _)) = next_unicode {
-                    if idx == 0 && rem.len() == len {
-                        candidates.push((idx, "unicode_emoji"));
-                    }
-                }
+            // Split Unicode emoji out of mixed prose as well, so they use the
+            // same colour Twemoji images on every system instead of font fallback.
+            if let Some((idx, _, _, _)) = next_unicode {
+                candidates.push((idx, "unicode_emoji"));
             }
 
             if candidates.is_empty() {
@@ -903,9 +917,14 @@ fn parse_text_into_lines_inner(input: &str, links: &mut Vec<LinkData>) -> Vec<Me
                 "unicode_emoji" => {
                     if let Some((u_idx, u_len, u_text, u_id)) = find_next_unicode_emoji(rem) {
                         let before = &rem[..u_idx];
-                        if !before.is_empty() {
+                        let before_text = if is_first_block && !prefix.is_empty() {
+                            format!("{}{}", prefix, parse_discord_markdown(before))
+                        } else {
+                            parse_discord_markdown(before)
+                        };
+                        if !before_text.is_empty() {
                             line_blocks.push(MessageBlockData {
-                                text: parse_discord_markdown(before),
+                                text: before_text,
                                 is_link: false,
                                 is_command: false,
                                 is_emoji: false,
@@ -914,6 +933,7 @@ fn parse_text_into_lines_inner(input: &str, links: &mut Vec<LinkData>) -> Vec<Me
                                 command_name: String::new(),
                             });
                         }
+                        is_first_block = false;
                         line_blocks.push(MessageBlockData {
                             text: u_text,
                             is_link: false,
@@ -1601,7 +1621,7 @@ pub fn format_discord_message_parts(m: &Value) -> (String, Vec<String>, Vec<Mess
 
             let (url, filename, content_type) = match format_type {
                 1 | 2 => (
-                    format!("https://cdn.discordapp.com/stickers/{}.png", sticker_id),
+                    format!("https://discord.com/stickers/{}.png", sticker_id),
                     format!("sticker_{}.png", sticker_id),
                     "image/png",
                 ),
@@ -2127,6 +2147,30 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].blocks.len(), 2);
     }
+
+#[cfg(test)]
+mod unicode_emoji_render_tests {
+    use super::*;
+
+    #[test]
+    fn inline_emoji_are_split_into_image_blocks() {
+        let mut links = Vec::new();
+        let lines = parse_text_into_lines("Hello 👋 world 🇸🇪!", &mut links);
+        let blocks = &lines[0].blocks;
+        assert_eq!(blocks.len(), 5, "{blocks:?}");
+        assert!(blocks[1].is_emoji, "{blocks:?}");
+        assert!(blocks[3].is_emoji, "{blocks:?}");
+        assert_eq!(blocks[1].emoji_id, "u_1f44b");
+        assert_eq!(blocks[3].emoji_id, "u_1f1f8-1f1ea");
+    }
+
+    #[test]
+    fn keycap_sequences_are_kept_as_one_emoji() {
+        let (_, _, text, key) = find_next_unicode_emoji("1️⃣").unwrap();
+        assert_eq!(text, "1️⃣");
+        assert_eq!(key, "u_31-20e3");
+    }
+}
 
 #[cfg(test)]
 mod sticker_render_tests {

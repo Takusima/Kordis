@@ -35,7 +35,7 @@ export component MemberColumn inherits Rectangle {
 
     // Row under the pointer: -1 none, -2 the empty part of the column.
     property <int> hovered: -1;
-    property <bool> open: hovered != -1;
+    property <bool> open: hovered != -1 || context_menu_open;
 
     width: 56px;
     background: AppTheme.surface-sidebar;
@@ -72,8 +72,15 @@ export component MemberColumn inherits Rectangle {
             changed has-hover => {
                 if (self.has-hover) {
                     root.hovered = -2;
-                } else if (root.hovered == -2) {
+                } else if (root.hovered == -2 && !root.context_menu_open) {
                     root.hovered = -1;
+                }
+            }
+            clicked => {
+                if (root.context_menu_open) {
+                    root.context_menu_open = false;
+                    root.context_menu_pending_action = "";
+                    root.context_menu_user_id = "";
                 }
             }
         }
@@ -83,6 +90,7 @@ export component MemberColumn inherits Rectangle {
             changed viewport-y => {
                 root.context_menu_open = false;
                 root.context_menu_pending_action = "";
+                root.context_menu_user_id = "";
                 root.scrolled(-self.viewport-y, root.open);
             }
             for m[i] in root.members : Rectangle {
@@ -96,6 +104,13 @@ export component MemberColumn inherits Rectangle {
                             // Keep the drawer expanded while the pointer is still
                             // inside it; collapsing here makes avatar-to-row movement flicker.
                             root.hovered = bg_ta.has-hover ? -2 : -1;
+                        }
+                    }
+                    clicked => {
+                        if (root.context_menu_open) {
+                            root.context_menu_open = false;
+                            root.context_menu_pending_action = "";
+                            root.context_menu_user_id = "";
                         }
                     }
                     pointer-event(event) => {
@@ -224,6 +239,23 @@ export component MemberColumn inherits Rectangle {
             drop-shadow-blur: 10px;
             drop-shadow-color: #00000066;
 
+            // The menu participates in pointer tracking, so the drawer does not
+            // collapse between the member row and the action buttons.
+            menu_hover := TouchArea {
+                changed has-hover => {
+                    if (self.has-hover) {
+                        root.hovered = -2;
+                    } else {
+                        root.context_menu_open = false;
+                        root.context_menu_pending_action = "";
+                        root.context_menu_user_id = "";
+                        if (!bg_ta.has-hover) {
+                            root.hovered = -1;
+                        }
+                    }
+                }
+            }
+
             if root.context_menu_pending_action == "" : VerticalLayout {
                 padding: 5px;
                 spacing: 2px;
@@ -284,6 +316,7 @@ export component MemberColumn inherits Rectangle {
                             clicked => {
                                 root.context_menu_pending_action = "";
                                 root.context_menu_open = false;
+                                root.context_menu_user_id = "";
                             }
                         }
                     }
@@ -297,6 +330,7 @@ export component MemberColumn inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => {
                                 root.member_action_requested(root.context_menu_user_id, root.context_menu_pending_action);
+                                root.context_menu_user_id = "";
                                 root.context_menu_pending_action = "";
                                 root.context_menu_open = false;
                             }

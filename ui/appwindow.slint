@@ -3099,7 +3099,7 @@ export component AppWindow inherits Window {
                     Rectangle {
                         // Matches the profile card in the channel sidebar: 52px tall,
                         // 6px corners, same colour and 8px from the bottom.
-                        height: 68px + (root.pending_files.length > 0 ? 161px : 0px) + (root.upload_status != "" ? 24px : 0px);
+                        height: 68px + (root.reply_to_message_id != "" ? 32px : 0px) + (root.pending_files.length > 0 ? 161px : 0px) + (root.upload_status != "" ? 24px : 0px);
                         background: AppTheme.surface-chat;
 
                         Rectangle {

@@ -741,6 +741,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let http_client_profile = Arc::clone(&http_client);
+    let active_guild_profile = Arc::clone(&active_guild_id);
     let app_weak_profile = app_weak.clone();
     app.on_open_user_profile(move |requested_user_id: SharedString| {
         let user_id = requested_user_id.to_string();
@@ -778,8 +779,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
 
         let weak = app_weak_profile.clone();
+        let guild_id = active_guild_profile.lock().unwrap().clone();
         tokio::spawn(async move {
-            let result = http.get_user_profile(&user_id).await;
+            let guild_member = if !guild_id.is_empty() && guild_id != "@me" {
+                match http.get_guild_member(&guild_id, &user_id).await {
+                    Ok(member) => Some(member),
+                    Err(error) => {
+                        warn!("Guild member profile lookup failed for {}: {}", user_id, error);
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            let guild_nick = guild_member.as_ref()
+                .and_then(|member| member["nick"].as_str())
+                .unwrap_or("")
+                .to_string();
+            let result: Result<serde_json::Value, String> =
+                match guild_member.as_ref().and_then(|member| member.get("user").cloned()) {
+                    Some(profile) => Ok(profile),
+                    None => http.get_user_profile(&user_id).await,
+                };
             let response_user_id = user_id.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = weak.upgrade() else { return };
@@ -792,11 +813,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Ok(profile) => {
                         let resolved_id = profile["id"].as_str().unwrap_or(&response_user_id).to_string();
                         let username = profile["username"].as_str().unwrap_or("").to_string();
-                        let display_name = profile["global_name"]
-                            .as_str()
-                            .filter(|value| !value.is_empty())
-                            .unwrap_or(if username.is_empty() { resolved_id.as_str() } else { username.as_str() })
-                            .to_string();
+                        let display_name = if !guild_nick.is_empty() {
+                            guild_nick.clone()
+                        } else {
+                            profile["global_name"]
+                                .as_str()
+                                .filter(|value| !value.is_empty())
+                                .unwrap_or(if username.is_empty() { resolved_id.as_str() } else { username.as_str() })
+                                .to_string()
+                        };
                         let avatar_hash = profile["avatar"].as_str().unwrap_or("");
                         let avatar_url = resolved_id.parse::<u64>().map(|numeric_id| {
                             if !avatar_hash.is_empty() {

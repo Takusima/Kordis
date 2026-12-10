@@ -534,10 +534,44 @@ export component SettingsView inherits Rectangle {
                                 SettingsRow {
                                     title: "Accent color";
                                     desc: "Choose the highlight color used throughout Kordis.";
-                                    OptionSelect {
-                                        options: root.accent_color_options;
-                                        selected-id: root.selected_accent_color;
-                                        picked(id) => { root.select_accent_color(id); }
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            for option in root.accent_color_options : Rectangle {
+                                                width: 30px;
+                                                height: 30px;
+                                                border-radius: 15px;
+                                                background: option.id == "purple" ? #8b5cf6
+                                                    : option.id == "green" ? #16a34a
+                                                    : option.id == "pink" ? #db2777
+                                                    : option.id == "orange" ? #ea580c
+                                                    : #2563eb;
+                                                border-width: root.selected_accent_color == option.id ? 3px : 1px;
+                                                border-color: root.selected_accent_color == option.id ? AppTheme.text-strong : AppTheme.border-subtle;
+                                                Text {
+                                                    text: root.selected_accent_color == option.id ? "✓" : "";
+                                                    color: #ffffff;
+                                                    font-size: TypeScale.body;
+                                                    font-weight: 700;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                swatch_ta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.select_accent_color(option.id); }
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: "Selected: " + (root.selected_accent_color == "purple" ? "Purple"
+                                                : root.selected_accent_color == "green" ? "Green"
+                                                : root.selected_accent_color == "pink" ? "Pink"
+                                                : root.selected_accent_color == "orange" ? "Orange" : "Blue");
+                                            color: AppTheme.text-muted;
+                                            font-size: TypeScale.caption;
+                                        }
                                     }
                                 }
                                 SettingsSection {

@@ -322,9 +322,9 @@ fn semaphore() -> &'static Arc<tokio::sync::Semaphore> {
 fn source_of(key: &str) -> Option<(String, String, u32)> {
     let (kind, id) = key.split_once('_')?;
     Some(match kind {
-        "u" => (format!("https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/{}.png", id), format!("u_{}.png", id), EMOJI_PX),
+        "u" => (format!("https://cdn.jsdelivr.net/gh/jdecked/twemoji@17.0.3/assets/72x72/{}.png", id), format!("u_{}.png", id), EMOJI_PX),
         "c" => (format!("https://cdn.discordapp.com/emojis/{}.png?size=48&quality=lossless", id), format!("{}.png", id), EMOJI_PX),
-        "s" => (format!("https://media.discordapp.net/stickers/{}.png?size=160", id), format!("sticker_{}.png", id), STICKER_PX),
+        "s" => (format!("https://discord.com/stickers/{}.png", id), format!("sticker_{}.png", id), STICKER_PX),
         "g" => (format!("https://media.discordapp.net/stickers/{}.gif?size=160", id), format!("sticker_{}.gif", id), STICKER_PX),
         _ => return None,
     })

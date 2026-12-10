@@ -177,6 +177,11 @@ pub async fn check_version_status_detailed(respect_ignored: bool) -> Result<Deta
         .map_err(|e| format!("Falha de conexão com o GitHub: {:?}", e))?;
 
     if !resp.status().is_success() {
+        if resp.status().as_u16() == 404 {
+            return Err(
+                "No public Kordis release is available yet. Branch builds are stored as GitHub Actions artifacts and cannot be installed by the in-app updater. Publish a tagged release with Kordis-Setup-x64.exe to enable automatic updates.".to_string()
+            );
+        }
         return Err(format!("API do GitHub retornou status HTTP {}", resp.status()));
     }
 
