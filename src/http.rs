@@ -336,7 +336,9 @@ impl DiscordHttpClient {
         let url = format!("https://discord.com/api/v10/channels/{}/messages/{}", channel_id, message_id);
         let response = self.client.delete(&url).send().await
             .map_err(|e| format!("Message delete failed: {}", e))?;
-        if response.status().is_success() {
+        if response.status().is_success() || response.status() == reqwest::StatusCode::NOT_FOUND {
+            // A 404 means the message (or its channel) is already gone. Treat
+            // deletion as complete so stale cached rows do not leave a red error.
             Ok(())
         } else {
             Err(format!("Delete message HTTP {}", response.status()))

@@ -144,8 +144,46 @@ fn apply_gateway_reaction_update(
     }
 }
 
+#[cfg(target_os = "windows")]
+static KORDIS_INSTANCE_MUTEX: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn focus_existing_kordis(hwnd: windows_sys::Win32::Foundation::HWND, _: windows_sys::Win32::Foundation::LPARAM) -> windows_sys::Win32::Foundation::BOOL {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowTextW, SetForegroundWindow, ShowWindow, SW_RESTORE};
+    let mut title = [0u16; 256];
+    let len = GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32);
+    if len <= 0 { return 1; }
+    let title = String::from_utf16_lossy(&title[..len as usize]);
+    if title.to_ascii_uppercase().contains("KORDIS") {
+        ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+        return 0;
+    }
+    1
+}
+
+#[cfg(target_os = "windows")]
+fn ensure_single_kordis_instance() -> bool {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::EnumWindows;
+    let name: Vec<u16> = "Local\\Kordis.SingleInstance\0".encode_utf16().collect();
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+    if handle.is_null() { return true; }
+    let already_running = unsafe { GetLastError() == ERROR_ALREADY_EXISTS };
+    let _ = KORDIS_INSTANCE_MUTEX.set(handle as isize);
+    if already_running {
+        unsafe { EnumWindows(Some(focus_existing_kordis), 0); }
+        false
+    } else {
+        true
+    }
+}
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 4)]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "windows")]
+    if !ensure_single_kordis_instance() { return Ok(()); }
     commit_heap_pages_on_demand();
     let _tokio_guard = tokio::runtime::Handle::current().enter();
 
