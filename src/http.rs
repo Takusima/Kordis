@@ -45,7 +45,12 @@ impl DiscordHttpClient {
 
         let builder = reqwest::Client::builder()
             .default_headers(headers)
-            .user_agent(crate::utils::client_identity::user_agent());
+            .user_agent(crate::utils::client_identity::user_agent())
+            // Avoid reusing long-idle sockets that Discord or an intermediary may
+            // have silently closed. A short pool lifetime also bounds stale sessions.
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(25))
+            .pool_idle_timeout(std::time::Duration::from_secs(15));
         let client = crate::utils::apply_proxy_to_builder(builder)
             .build()
             .unwrap_or_default();
@@ -242,36 +247,60 @@ impl DiscordHttpClient {
         response.json().await.map_err(|e| e.to_string())
     }
 
+    /// GET requests for chat history are idempotent. Retry transient transport
+    /// failures and Discord 5xx responses so a single interrupted TLS/socket
+    /// handshake does not leave the channel permanently blank.
+    async fn get_chat_history_response(&self, url: &str) -> Result<reqwest::Response, String> {
+        const RETRY_DELAYS_MS: [u64; 2] = [300, 900];
+
+        for attempt in 0..=RETRY_DELAYS_MS.len() {
+            match self.client.get(url).send().await {
+                Ok(response) if response.status().is_server_error() && attempt < RETRY_DELAYS_MS.len() => {
+                    warn!(
+                        "Discord chat history returned HTTP {}; retry {}/{}",
+                        response.status(),
+                        attempt + 1,
+                        RETRY_DELAYS_MS.len()
+                    );
+                }
+                Ok(response) => return Ok(response),
+                Err(error) if attempt < RETRY_DELAYS_MS.len() => {
+                    warn!(
+                        "Discord chat history request failed ({}); retry {}/{}",
+                        error,
+                        attempt + 1,
+                        RETRY_DELAYS_MS.len()
+                    );
+                }
+                Err(error) => return Err(format!("Ошибка соединения с Discord API: {}", error)),
+            }
+
+            tokio::time::sleep(std::time::Duration::from_millis(RETRY_DELAYS_MS[attempt])).await;
+        }
+
+        unreachable!("retry loop always returns on its final attempt")
+    }
+
     pub async fn get_channel_messages(&self, channel_id: &str) -> Result<Vec<serde_json::Value>, String> {
         let url = format!("https://discord.com/api/v10/channels/{}/messages?limit=30", channel_id);
-        match self.client.get(&url).send().await {
-            Ok(resp) => {
-                let status = resp.status();
-                if status.is_success() {
-                    if let Ok(msgs) = resp.json::<Vec<serde_json::Value>>().await {
-                        return Ok(msgs);
-                    }
-                }
-                Err(format!("Status HTTP {}", status))
-            }
-            Err(e) => Err(format!("Erro HTTP: {:?}", e)),
+        let response = self.get_chat_history_response(&url).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(format!("Загрузка сообщений: HTTP {}", status));
         }
+        response.json::<Vec<serde_json::Value>>().await
+            .map_err(|error| format!("Не удалось разобрать ответ Discord API: {}", error))
     }
 
     pub async fn get_channel_messages_before(&self, channel_id: &str, before_msg_id: &str) -> Result<Vec<serde_json::Value>, String> {
         let url = format!("https://discord.com/api/v10/channels/{}/messages?limit=30&before={}", channel_id, before_msg_id);
-        match self.client.get(&url).send().await {
-            Ok(resp) => {
-                let status = resp.status();
-                if status.is_success() {
-                    if let Ok(msgs) = resp.json::<Vec<serde_json::Value>>().await {
-                        return Ok(msgs);
-                    }
-                }
-                Err(format!("Status HTTP {}", status))
-            }
-            Err(e) => Err(format!("Erro HTTP: {:?}", e)),
+        let response = self.get_chat_history_response(&url).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(format!("Загрузка истории сообщений: HTTP {}", status));
         }
+        response.json::<Vec<serde_json::Value>>().await
+            .map_err(|error| format!("Не удалось разобрать историю Discord API: {}", error))
     }
 
     pub async fn download_image(&self, url: &str) -> Result<Vec<u8>, String> {
