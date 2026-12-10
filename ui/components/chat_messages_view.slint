@@ -1602,9 +1602,9 @@ export component ChatMessagesView inherits Rectangle {
             Rectangle {
                 height: 30px;
                 border-radius: 5px;
-                background: reaction_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                background: context_reaction_ta.has-hover ? AppTheme.interactive-hover : transparent;
                 Text { x: 10px; text: "Добавить реакцию"; color: AppTheme.text-primary; font-size: TypeScale.small; vertical-alignment: center; }
-                reaction_ta := TouchArea {
+                context_reaction_ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => {
                         root.add_message_reaction(root.context_menu_message_id);
@@ -1643,7 +1643,7 @@ export component ChatMessagesView inherits Rectangle {
                     height: 30px;
                     horizontal-stretch: 1;
                     border-radius: 5px;
-                    background: confirm_delete_ta.has-hover ? AppTheme.danger : AppTheme.danger-faint;
+                    background: confirm_delete_ta.has-hover ? AppTheme.danger : AppTheme.danger-action-faint;
                     Text { text: "Удалить"; color: AppTheme.text-primary; font-size: TypeScale.caption; font-weight: 600; }
                     confirm_delete_ta := TouchArea {
                         mouse-cursor: pointer;
