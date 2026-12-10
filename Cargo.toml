@@ -1,6 +1,6 @@
 [package]
 name = "kordis"
-version = "1.4.0-beta"
+version = "0.1.0-beta"
 edition = "2021"
 description = "Kordis: ultra-lightweight, high-performance native Discord client in Rust"
 authors = ["Kordis Project"]
