@@ -188,6 +188,10 @@ export component ChatMessagesView inherits Rectangle {
         }
     }
 
+    public function scroll_to_top() {
+        scroll_y = 0px;
+    }
+
     public function is_at_bottom() -> bool {
         msg_scroll.viewport-height <= msg_scroll.visible-height + 1px
             || (msg_scroll.viewport-height - msg_scroll.visible-height) + scroll_y > -24px;
@@ -1534,6 +1538,30 @@ export component ChatMessagesView inherits Rectangle {
                 }
                 }
             }
+        }
+    }
+    if root.scroll_y < -msg_scroll.visible-height : Rectangle {
+        x: root.width - 132px;
+        y: root.height - 84px;
+        width: 120px;
+        height: 32px;
+        border-radius: 16px;
+        background: AppTheme.surface-sidebar;
+        border-width: 1px;
+        border-color: AppTheme.border-subtle;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000055;
+        Text {
+            text: "↑ В начало";
+            color: AppTheme.text-primary;
+            font-size: TypeScale.caption;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.scroll_to_top(); }
         }
     }
     if !root.at_bottom : Rectangle {

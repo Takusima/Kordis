@@ -815,7 +815,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     member.name.to_string(),
                     member.tag.to_string(),
                     member.avatar_url.to_string(),
-                ));
+                ))
+                .or_else(|| {
+                    // DM profiles are not present in the server member list.
+                    // Reuse author metadata from the messages already rendered
+                    // in the active conversation instead of hitting /users/{id}.
+                    ui.get_messages().iter()
+                        .rev()
+                        .find(|message| message.author_id.as_str() == user_id.as_str())
+                        .map(|message| (
+                            message.author.to_string(),
+                            message.author.to_string(),
+                            message.avatar_url.to_string(),
+                        ))
+                });
             if let Some((display_name, username, cached_avatar)) = cached_profile {
                 let avatar_url = if cached_avatar.is_empty() { initial_avatar } else { cached_avatar };
                 let slot = if avatar_url.is_empty() {
