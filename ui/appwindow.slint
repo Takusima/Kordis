@@ -218,6 +218,8 @@ export component AppWindow inherits Window {
     callback close_image_viewer();
     callback toggle_message_reaction(string /* channel_id */, string /* message_id */, string /* emoji_name */, string /* emoji_id */, bool /* currently_added */);
     callback open_user_profile(string /* user_id */);
+    callback delete_message(string /* message_id */);
+    callback moderate_member(string /* user_id */, string /* action: kick | ban */);
     in-out property <bool> profile_modal_open: false;
     in-out property <bool> profile_loading: false;
     in-out property <string> profile_user_id: "";
@@ -314,6 +316,8 @@ export component AppWindow inherits Window {
 
     // Smart Command Autocomplete & Parameter Properties
     in-out property <string> chat_input_text: "";
+    in-out property <string> reply_to_message_id: "";
+    in-out property <string> reply_to_message_author: "";
     in-out property <bool> show_command_suggestions: false;
     in-out property <int> active_suggestion_index: 0;
     in-out property <string> active_command_name: "";
@@ -2915,6 +2919,12 @@ export component AppWindow inherits Window {
                             root.open_image_viewer(id, fn, url, preview, message_id);
                         }
                         open_profile(user_id) => { root.open_user_profile(user_id); }
+                        reply_to_message(id, author) => {
+                            root.reply_to_message_id = id;
+                            root.reply_to_message_author = author;
+                            root.chat_input_text = "";
+                        }
+                        delete_message(id) => { root.delete_message(id); }
                         toggle_message_reaction(id, name, emoji_id, me) => {
                             root.toggle_message_reaction(root.active_channel_id, id, name, emoji_id, me);
                         }
@@ -3242,6 +3252,40 @@ export component AppWindow inherits Window {
                                     overflow: elide;
                                 }
                             }
+                            if root.reply_to_message_id != "" : HorizontalLayout {
+                                height: 32px;
+                                padding-left: 14px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                Rectangle {
+                                    width: 3px;
+                                    height: 20px;
+                                    border-radius: 2px;
+                                    background: AppTheme.accent;
+                                }
+                                Text {
+                                    text: "Ответ " + root.reply_to_message_author;
+                                    color: AppTheme.text-secondary;
+                                    font-size: TypeScale.caption;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 5px;
+                                    background: close_reply_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                                    Text { text: "×"; color: AppTheme.text-muted; font-size: TypeScale.heading; }
+                                    close_reply_ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.reply_to_message_id = "";
+                                            root.reply_to_message_author = "";
+                                        }
+                                    }
+                                }
+                            }
 
                         HorizontalLayout {
                             height: 52px;
@@ -3422,6 +3466,8 @@ export component AppWindow inherits Window {
                                             root.select_suggestion(root.active_suggestion_index);
                                         } else if (root.chat_input_text != "" || root.pending_files.length > 0) {
                                             root.send_message(root.chat_input_text);
+                                            root.reply_to_message_id = "";
+                                            root.reply_to_message_author = "";
                                             root.chat_input_text = "";
                                             root.show_command_suggestions = false;
                                         }
@@ -3467,6 +3513,8 @@ export component AppWindow inherits Window {
                                             root.select_suggestion(root.active_suggestion_index);
                                         } else if (root.chat_input_text != "" || root.pending_files.length > 0) {
                                             root.send_message(root.chat_input_text);
+                                            root.reply_to_message_id = "";
+                                            root.reply_to_message_author = "";
                                             root.chat_input_text = "";
                                             root.show_command_suggestions = false;
                                         }
@@ -3486,6 +3534,7 @@ export component AppWindow inherits Window {
                         avatar_pool_urls: root.avatar_pool_urls;
                         scrolled(r) => { root.member_list_scrolled(r); }
                         profile_requested(user_id) => { root.open_user_profile(user_id); }
+                        member_action_requested(user_id, action) => { root.moderate_member(user_id, action); }
                     }
                     }
         }
