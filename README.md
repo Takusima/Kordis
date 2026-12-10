@@ -15,7 +15,7 @@ This repository continues the MIT-licensed [Litecord](https://github.com/Ak4ai/L
 
 ## Project status
 
-- **Version:** `1.4.0-beta`
+- **Version:** `0.1.0-beta`
 - **Primary development and validation target:** Windows 10 x64
 - **Stage:** beta / active development
 - **Published Kordis releases:** none at the time of this revision
