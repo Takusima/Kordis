@@ -25,6 +25,13 @@ export component MemberColumn inherits Rectangle {
     in property <[string]> avatar_pool_urls;
     callback scrolled(length, bool);
     callback profile_requested(string);
+    callback member_action_requested(string, string);
+
+    property <bool> context_menu_open: false;
+    property <string> context_menu_user_id: "";
+    property <string> context_menu_pending_action: "";
+    property <length> context_menu_x: 0px;
+    property <length> context_menu_y: 0px;
 
     // Row under the pointer: -1 none, -2 the empty part of the column.
     property <int> hovered: -1;
@@ -74,6 +81,8 @@ export component MemberColumn inherits Rectangle {
         list := ListView {
             width: parent.width;
             changed viewport-y => {
+                root.context_menu_open = false;
+                root.context_menu_pending_action = "";
                 root.scrolled(-self.viewport-y, root.open);
             }
             for m[i] in root.members : Rectangle {
@@ -87,6 +96,25 @@ export component MemberColumn inherits Rectangle {
                             // Keep the drawer expanded while the pointer is still
                             // inside it; collapsing here makes avatar-to-row movement flicker.
                             root.hovered = bg_ta.has-hover ? -2 : -1;
+                        }
+                    }
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.right
+                            && event.kind == PointerEventKind.up
+                            && m.header == ""
+                            && m.user_id != "") {
+                            root.hovered = i;
+                            root.context_menu_user_id = m.user_id;
+                            root.context_menu_pending_action = "";
+                            root.context_menu_x = min(
+                                max(self.absolute-position.x + self.mouse-x - panel.absolute-position.x, 0px),
+                                max(0px, panel.width - 176px)
+                            );
+                            root.context_menu_y = min(
+                                max(self.absolute-position.y + self.mouse-y - panel.absolute-position.y, 0px),
+                                max(0px, panel.height - 104px)
+                            );
+                            root.context_menu_open = true;
                         }
                     }
                 }
@@ -178,6 +206,100 @@ export component MemberColumn inherits Rectangle {
                             opacity: m.status == "offline" ? 0.45 : 1.0;
                             font-size: TypeScale.caption;
                             overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.context_menu_open : Rectangle {
+            x: root.context_menu_x;
+            y: root.context_menu_y;
+            width: 176px;
+            height: root.context_menu_pending_action == "" ? 80px : 104px;
+            border-radius: 8px;
+            background: AppTheme.surface-sidebar;
+            border-width: 1px;
+            border-color: AppTheme.border-subtle;
+            drop-shadow-blur: 10px;
+            drop-shadow-color: #00000066;
+
+            if root.context_menu_pending_action == "" : VerticalLayout {
+                padding: 5px;
+                spacing: 2px;
+                Rectangle {
+                    height: 32px;
+                    border-radius: 5px;
+                    background: kick_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                    Text {
+                        x: 10px;
+                        text: "Кикнуть";
+                        color: AppTheme.text-primary;
+                        font-size: TypeScale.small;
+                        vertical-alignment: center;
+                    }
+                    kick_ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.context_menu_pending_action = "kick"; }
+                    }
+                }
+                Rectangle {
+                    height: 32px;
+                    border-radius: 5px;
+                    background: ban_ta.has-hover ? AppTheme.interactive-hover : transparent;
+                    Text {
+                        x: 10px;
+                        text: "Забанить";
+                        color: AppTheme.danger;
+                        font-size: TypeScale.small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    ban_ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.context_menu_pending_action = "ban"; }
+                    }
+                }
+            }
+
+            if root.context_menu_pending_action != "" : VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+                Text {
+                    text: root.context_menu_pending_action == "kick" ? "Кикнуть участника?" : "Забанить участника?";
+                    color: AppTheme.text-primary;
+                    font-size: TypeScale.small;
+                    font-weight: 600;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        height: 30px;
+                        horizontal-stretch: 1;
+                        border-radius: 5px;
+                        background: cancel_ta.has-hover ? AppTheme.interactive-hover : AppTheme.surface-elevated;
+                        Text { text: "Отмена"; color: AppTheme.text-secondary; font-size: TypeScale.caption; }
+                        cancel_ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.context_menu_pending_action = "";
+                                root.context_menu_open = false;
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 30px;
+                        horizontal-stretch: 1;
+                        border-radius: 5px;
+                        background: confirm_ta.has-hover ? AppTheme.danger : AppTheme.danger-faint;
+                        Text { text: "Подтвердить"; color: AppTheme.text-primary; font-size: TypeScale.caption; font-weight: 600; }
+                        confirm_ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.member_action_requested(root.context_menu_user_id, root.context_menu_pending_action);
+                                root.context_menu_pending_action = "";
+                                root.context_menu_open = false;
+                            }
                         }
                     }
                 }
