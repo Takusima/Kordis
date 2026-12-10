@@ -23,7 +23,7 @@ export component MemberColumn inherits Rectangle {
     in property <[MemberItem]> members;
     in property <[image]> avatar_pool;
     in property <[string]> avatar_pool_urls;
-    callback scrolled(int);
+    callback scrolled(length, bool);
     callback profile_requested(string);
 
     // Row under the pointer: -1 none, -2 the empty part of the column.
@@ -74,7 +74,7 @@ export component MemberColumn inherits Rectangle {
         list := ListView {
             width: parent.width;
             changed viewport-y => {
-                root.scrolled((-self.viewport-y / 44px).floor());
+                root.scrolled(-self.viewport-y, root.open);
             }
             for m[i] in root.members : Rectangle {
                 height: m.header != "" ? (root.open ? 28px : 8px) : 44px;
