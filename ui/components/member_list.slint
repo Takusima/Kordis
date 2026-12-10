@@ -239,22 +239,8 @@ export component MemberColumn inherits Rectangle {
             drop-shadow-blur: 10px;
             drop-shadow-color: #00000066;
 
-            // The menu participates in pointer tracking, so the drawer does not
-            // collapse between the member row and the action buttons.
-            menu_hover := TouchArea {
-                changed has-hover => {
-                    if (self.has-hover) {
-                        root.hovered = -2;
-                    } else {
-                        root.context_menu_open = false;
-                        root.context_menu_pending_action = "";
-                        root.context_menu_user_id = "";
-                        if (!bg_ta.has-hover) {
-                            root.hovered = -1;
-                        }
-                    }
-                }
-            }
+            // Keep the menu open while moving the pointer from the member row
+            // onto an action. It is dismissed by an outside click or list scroll.
 
             if root.context_menu_pending_action == "" : VerticalLayout {
                 padding: 5px;
